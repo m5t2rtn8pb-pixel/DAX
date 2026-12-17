@@ -1,0 +1,718 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>DAX Log-Chart</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600&display=swap">
+<style>
+/* Layout: eine Arbeitsfläche. Kopf mit Startpunkt, Werkzeugleiste, Chart, darunter Indikatoren, Kennzahlen, Datenimport. */
+:root{
+  --bg:#f2f4f8; --panel:#ffffff; --fg:#151a25; --muted:#586174; --border:#d9dee8; --grid:#e6e9f0;
+  --price:#0f4c81; --accent:#0f4c81; --on-accent:#ffffff;
+  --warm:#b45f06; --ma1:#0e8a7d; --ma2:#b4326e; --bb:#5f719a; --reg:#6d4fc2; --fib:#8f7200;
+  --pos:#18794a; --neg:#bf3a2b; --warn-bg:#fff3d6; --warn-fg:#6b4500;
+  --font-head:"Space Grotesk",system-ui,sans-serif; --font-body:"Inter",system-ui,-apple-system,"Segoe UI",sans-serif;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --bg:#0f131b; --panel:#171c27; --fg:#e8ecf4; --muted:#98a2b8; --border:#2a3243; --grid:#212836;
+    --price:#6cb2ff; --accent:#6cb2ff; --on-accent:#0b1220;
+    --warm:#f0a04b; --ma1:#4fd1bf; --ma2:#f27ab0; --bb:#8fa3c7; --reg:#a99bff; --fib:#e6c34a;
+    --pos:#4cd08b; --neg:#ff8374; --warn-bg:#3a2e12; --warn-fg:#f3d58f; color-scheme:dark;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#0f131b; --panel:#171c27; --fg:#e8ecf4; --muted:#98a2b8; --border:#2a3243; --grid:#212836;
+  --price:#6cb2ff; --accent:#6cb2ff; --on-accent:#0b1220;
+  --warm:#f0a04b; --ma1:#4fd1bf; --ma2:#f27ab0; --bb:#8fa3c7; --reg:#a99bff; --fib:#e6c34a;
+  --pos:#4cd08b; --neg:#ff8374; --warn-bg:#3a2e12; --warn-fg:#f3d58f; color-scheme:dark;
+}
+html{color-scheme:light}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--fg);font-family:var(--font-body);font-size:14px;line-height:1.45;
+  padding-block:20px 40px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:1240px;margin:0 auto;display:flex;flex-direction:column;gap:14px}
+h1{font-family:var(--font-head);font-weight:600;font-size:26px;letter-spacing:-.01em;margin:0;text-wrap:balance}
+.top{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:12px 24px}
+.top .sub{margin:2px 0 0;color:var(--muted);font-size:13px}
+.field{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--muted);letter-spacing:.02em}
+.field span{text-transform:uppercase;font-weight:500;letter-spacing:.06em;font-size:11px}
+input[type=date],input[type=number],select,textarea{font:inherit;color:var(--fg);background:var(--panel);border:1px solid var(--border);border-radius:6px;padding:6px 8px;min-height:34px}
+input[type=number]{width:70px}
+textarea{width:100%;min-height:90px;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12px}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.chip,.tool,.btn{font:inherit;font-size:13px;color:var(--fg);background:var(--panel);border:1px solid var(--border);border-radius:6px;padding:6px 11px;min-height:34px;cursor:pointer;display:inline-flex;align-items:center;gap:6px}
+.chip:hover,.tool:hover,.btn:hover{border-color:var(--muted)}
+.tool[aria-pressed=true]{background:var(--accent);color:var(--on-accent);border-color:var(--accent)}
+.tool svg{width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.btn.primary{background:var(--accent);color:var(--on-accent);border-color:var(--accent)}
+.btn.danger{color:var(--neg)}
+.sep{width:1px;align-self:stretch;background:var(--border);margin:0 2px}
+.card{background:var(--panel);border:1px solid var(--border);border-radius:10px}
+.chart{position:relative;height:clamp(340px,58vh,660px);overflow:hidden;border-radius:10px}
+.chart canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:grab}
+.chart canvas.draw{cursor:crosshair}
+.chart canvas.drag{cursor:grabbing}
+.hint{margin:0;color:var(--muted);font-size:13px;min-height:20px}
+.panel{padding:14px 16px;display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:14px 24px}
+.panel h2,.card summary{font-family:var(--font-head);font-weight:600;font-size:13px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin:0 0 6px}
+.ctl{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;padding:3px 0;min-width:0}
+.ctl label.chk{display:inline-flex;align-items:center;gap:7px;min-width:130px;cursor:pointer}
+.ctl .dot{width:10px;height:10px;border-radius:50%;flex:none}
+input[type=checkbox]{width:16px;height:16px;accent-color:var(--accent)}
+.stats{margin:0;padding:14px 16px;display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px 20px}
+.stats div{min-width:0}
+.stats dt{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);font-weight:500}
+.stats dd{margin:2px 0 0;font-variant-numeric:tabular-nums;font-weight:600;font-size:16px}
+.stats dd small{display:block;font-weight:400;font-size:12px;color:var(--muted)}
+.pos{color:var(--pos)}.neg{color:var(--neg)}
+.pill{display:inline-block;padding:2px 8px;border-radius:99px;font-size:12px;background:var(--grid);color:var(--muted)}
+.pill.warn{background:var(--warn-bg);color:var(--warn-fg)}
+details.card{padding:12px 16px}
+details.card summary{cursor:pointer;margin:0}
+details .body{display:flex;flex-direction:column;gap:10px;margin-top:12px}
+details p{margin:0;color:var(--muted);font-size:13px;max-width:75ch}
+details a{color:var(--accent)}
+.msg{font-size:13px;min-height:18px}
+.msg.err{color:var(--neg)}
+@media (max-width:560px){h1{font-size:22px}.tool span{display:none}.sep{display:none}}
+</style>
+</head>
+<body>
+
+<div class="wrap">
+  <header class="top">
+    <div>
+      <h1>DAX Log-Chart</h1>
+      <p class="sub">Tagesschlusskurse, logarithmische Skala, Datenpunkte mit geraden Linien verbunden <span class="pill" id="srcPill"></span></p>
+    </div>
+    <label class="field" for="start"><span>Startpunkt</span>
+      <input type="date" id="start" value="2008-12-31">
+    </label>
+  </header>
+
+  <div class="row" role="group" aria-label="Schnellauswahl Startpunkt" id="presets"></div>
+
+  <div class="row" role="toolbar" aria-label="Zeichenwerkzeuge" id="tools"></div>
+
+  <div class="card chart" id="chartBox">
+    <canvas id="cv" role="img" aria-label="DAX-Schlusskurse, logarithmische Skala"></canvas>
+  </div>
+  <p class="hint" id="hint"></p>
+
+  <section class="card panel" aria-label="Trendanalyse">
+    <div>
+      <h2>Trend und Indikatoren</h2>
+      <div class="ctl"><label class="chk"><input type="checkbox" id="regOn"><span class="dot" style="background:var(--reg)"></span>Log-Regression</label>
+        <select id="regScope" aria-label="Bereich der Regression"><option value="start">ab Startpunkt</option><option value="view">sichtbarer Bereich</option></select></div>
+      <div class="ctl"><label class="chk"><input type="checkbox" id="ma1On"><span class="dot" style="background:var(--ma1)"></span>Durchschnitt 1</label>
+        <select id="ma1Type" aria-label="Typ Durchschnitt 1"><option value="sma">SMA</option><option value="ema">EMA</option></select>
+        <input type="number" id="ma1N" min="2" max="500" value="50" aria-label="Periode Durchschnitt 1"></div>
+      <div class="ctl"><label class="chk"><input type="checkbox" id="ma2On"><span class="dot" style="background:var(--ma2)"></span>Durchschnitt 2</label>
+        <select id="ma2Type" aria-label="Typ Durchschnitt 2"><option value="sma">SMA</option><option value="ema">EMA</option></select>
+        <input type="number" id="ma2N" min="2" max="500" value="200" aria-label="Periode Durchschnitt 2"></div>
+      <div class="ctl"><label class="chk"><input type="checkbox" id="bbOn"><span class="dot" style="background:var(--bb)"></span>Bollinger-Bänder</label>
+        <input type="number" id="bbN" min="2" max="500" value="20" aria-label="Periode Bollinger"><input type="number" id="bbK" min="0.5" max="5" step="0.5" value="2" aria-label="Standardabweichungen Bollinger"></div>
+    </div>
+    <div>
+      <h2>Zeichnen</h2>
+      <div class="ctl"><label class="chk"><input type="checkbox" id="extOn" checked>Linien nach rechts verlängern</label></div>
+      <div class="ctl"><label class="chk"><input type="checkbox" id="snapOn" checked>Magnet auf Schlusskurse</label></div>
+      <div class="row" style="margin-top:6px">
+        <button class="btn" id="btnUndo" type="button">Letzte entfernen</button>
+        <button class="btn danger" id="btnDel" type="button" hidden>Auswahl löschen</button>
+        <button class="btn danger" id="btnClear" type="button">Alle entfernen</button>
+        <button class="btn" id="btnReset" type="button">Ansicht zurücksetzen</button>
+      </div>
+    </div>
+  </section>
+
+  <dl class="card stats" id="stats" aria-label="Kennzahlen ab Startpunkt"></dl>
+
+  <details class="card" id="dataBox">
+    <summary>Daten und Import</summary>
+    <div class="body">
+      <p id="dataInfo"></p>
+      <div class="row">
+        <label class="btn primary" for="file">CSV-Datei laden</label>
+        <input type="file" id="file" accept=".csv,.txt,text/csv,text/plain" hidden>
+        <button class="btn" id="btnDemo" type="button">Beispieldaten wiederherstellen</button>
+      </div>
+      <p>Die Datei lässt sich auch auf das Diagramm ziehen. Erkannt werden Exporte von Stooq (Symbol ^DAX), Yahoo Finance (^GDAXI, Historical Data), investing.com und finanzen.net: Trennzeichen Komma, Semikolon oder Tab, Datum als JJJJ-MM-TT, TT.MM.JJJJ oder MM/TT/JJJJ, Zahlen mit Punkt oder Komma als Dezimaltrenner.</p>
+      <p>Quellen: <a href="https://stooq.com/q/d/?s=%5Edax" rel="noopener">Stooq ^DAX</a>, <a href="https://finance.yahoo.com/quote/%5EGDAXI/history/" rel="noopener">Yahoo Finance ^GDAXI</a>. Dort Zeitraum ab 2008 wählen und als CSV herunterladen.</p>
+      <label class="field" for="paste"><span>Oder Text einfügen</span></label>
+      <textarea id="paste" placeholder="Date,Open,High,Low,Close,Volume&#10;2008-12-30,4810.20,..."></textarea>
+      <div class="row"><button class="btn" id="btnPaste" type="button">Eingefügte Daten übernehmen</button></div>
+      <div class="msg" id="importMsg" role="status"></div>
+    </div>
+  </details>
+</div>
+
+<script>
+(() => {
+'use strict';
+const DAY = 864e5, YEAR = 365.25 * DAY;
+const MON = ['Jan','Feb','Mär','Apr','Mai','Jun','Jul','Aug','Sep','Okt','Nov','Dez'];
+const $ = id => document.getElementById(id);
+
+/* Beispieldaten: letzte Handelstage der Jahre, gerundet aus dem Gedächtnis. Nicht für Auswertungen gedacht. */
+const DEMO = [["2008-12-30",4810.20],["2009-12-30",5957.43],["2010-12-30",6914.19],["2011-12-30",5898.35],["2012-12-28",7612.39],["2013-12-30",9552.16],["2014-12-30",9805.55],["2015-12-30",10743.01],["2016-12-30",11481.06],["2017-12-29",12917.64],["2018-12-28",10558.96],["2019-12-30",13249.01],["2020-12-30",13718.78],["2021-12-30",15884.86],["2022-12-30",13923.59],["2023-12-29",16751.64],["2024-12-30",19909.14]];
+
+//#parse-begin
+function parseNum(s){
+  s = String(s).trim().replace(/[\s'"]/g, '');
+  if (!s) return NaN;
+  const c = s.includes(','), d = s.includes('.');
+  if (c && d) { s = s.lastIndexOf(',') > s.lastIndexOf('.') ? s.replace(/\./g,'').replace(',','.') : s.replace(/,/g,''); }
+  else if (c) { s = /^\d{1,3}(,\d{3})+$/.test(s) ? s.replace(/,/g,'') : s.replace(',','.'); }
+  else if (d) { if (/^\d{1,3}(\.\d{3})+$/.test(s)) s = s.replace(/\./g,''); }
+  return /^-?\d+(\.\d+)?$/.test(s) ? parseFloat(s) : NaN;
+}
+function parseDate(s){
+  s = String(s).trim().replace(/"/g, ''); let m;
+  if ((m = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/))) return Date.UTC(+m[1], +m[2]-1, +m[3]);
+  if ((m = s.match(/^(\d{1,2})\.(\d{1,2})\.(\d{4})/))) return Date.UTC(+m[3], +m[2]-1, +m[1]);
+  if ((m = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/))) return Date.UTC(+m[3], +m[1]-1, +m[2]);
+  if ((m = s.match(/^(\d{4})(\d{2})(\d{2})$/))) return Date.UTC(+m[1], +m[2]-1, +m[3]);
+  return NaN;
+}
+function splitLine(line, d){
+  const out = []; let cur = '', q = false;
+  for (let i = 0; i < line.length; i++) {
+    const ch = line[i];
+    if (ch === '"') q = !q; else if (ch === d && !q) { out.push(cur); cur = ''; } else cur += ch;
+  }
+  out.push(cur); return out.map(x => x.trim());
+}
+function parseCsv(text){
+  const lines = text.replace(/^\uFEFF/, '').split(/\r?\n/).filter(l => l.trim());
+  if (lines.length < 2) return { error: 'Die Daten enthalten zu wenige Zeilen.' };
+  const first = lines[0];
+  const cnt = ch => first.split(ch).length - 1;
+  const delim = cnt(';') >= cnt('\t') && cnt(';') >= cnt(',') && cnt(';') > 0 ? ';' : cnt('\t') > cnt(',') ? '\t' : ',';
+  const head = splitLine(first, delim).map(h => h.toLowerCase());
+  let di = head.findIndex(h => /^(date|datum|time|zeit)/.test(h));
+  const pri = [/^close$/, /^schluss/, /^zuletzt/, /^letzt/, /^price$/, /^kurs$/, /^adj/];
+  let ci = -1; for (const re of pri) { ci = head.findIndex(h => re.test(h)); if (ci >= 0) break; }
+  let startRow = 1;
+  if (di < 0) { di = 0; if (!isNaN(parseDate(head[0]))) startRow = 0; }
+  if (ci < 0) ci = Math.min(4, head.length - 1) > 1 && head.length >= 5 ? 4 : head.length - 1 > 0 ? 1 : 0;
+  const map = new Map();
+  for (let i = startRow; i < lines.length; i++) {
+    const cells = splitLine(lines[i], delim);
+    const t = parseDate(cells[di] || ''), p = parseNum(cells[ci] || '');
+    if (!isNaN(t) && p > 0 && isFinite(p)) map.set(t, p);
+  }
+  const ts = [...map.keys()].sort((a, b) => a - b);
+  if (ts.length < 2) return { error: 'Es wurden keine gültigen Zeilen mit Datum und Schlusskurs gefunden.' };
+  return { T: ts, P: ts.map(t => map.get(t)) };
+}
+//#parse-end
+
+/* ---------- Zustand ---------- */
+let T = [], P = [], srcKind = 'demo', srcNote = '';
+const S = { base: 0, v0: 0, v1: 1, ly0: 0, ly1: 1, tool: 'cursor', pending: [], drawings: [], sel: -1, hover: null, drag: null, ind: null };
+const O = { ma1:{on:false,type:'sma',n:50}, ma2:{on:false,type:'sma',n:200}, bb:{on:false,n:20,k:2}, reg:{on:true,scope:'start'}, ext:true, snap:true };
+let pl = 8, pr = 100, pt = 10, pb = 100, W = 300, H = 300, dpr = 1;
+
+const store = {
+  get(k){ try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : null; } catch (e) { return null; } },
+  set(k, v){ try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
+};
+
+/* ---------- Formatierung ---------- */
+const nf2 = new Intl.NumberFormat('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const nf0 = new Intl.NumberFormat('de-DE', { maximumFractionDigits: 0 });
+const fmtD = ms => new Date(ms).toLocaleDateString('de-DE', { timeZone: 'UTC', day: '2-digit', month: '2-digit', year: 'numeric' });
+const fmtDL = ms => new Date(ms).toLocaleDateString('de-DE', { timeZone: 'UTC', weekday: 'short', day: '2-digit', month: '2-digit', year: 'numeric' });
+const fmtP = v => (v >= 0 ? '+' : '\u2212') + nf2.format(Math.abs(v * 100)) + ' %';
+const iso = ms => new Date(ms).toISOString().slice(0, 10);
+
+/* ---------- Daten ---------- */
+function setData(ts, ps, kind, note){
+  T = ts; P = ps; srcKind = kind; srcNote = note || '';
+  S.drag = null; S.pending = []; S.hover = null; S.ind = null;
+  const pill = $('srcPill');
+  if (kind === 'demo') { pill.className = 'pill warn'; pill.textContent = 'Beispieldaten: ' + T.length + ' Jahresschlusskurse'; }
+  else { pill.className = 'pill'; pill.textContent = nf0.format(T.length) + ' Schlusskurse, ' + fmtD(T[0]) + ' bis ' + fmtD(T[T.length - 1]); }
+  $('dataInfo').textContent = kind === 'demo'
+    ? 'Eingebaut sind nur die Jahresschlusskurse 2008 bis 2024 als Beispiel (aus dem Gedächtnis, ohne Gewähr). Für echte Tagesschlusskurse bitte eine CSV-Datei laden. Sie bleibt danach in diesem Browser gespeichert.'
+    : kind === 'repo'
+      ? 'Geladen aus ' + srcNote + ': ' + nf0.format(T.length) + ' Tagesschlusskurse vom ' + fmtD(T[0]) + ' bis ' + fmtD(T[T.length - 1]) + '. Eine hier geladene CSV-Datei gilt nur bis zum nächsten Neuladen.'
+      : 'Geladen: ' + nf0.format(T.length) + ' Tagesschlusskurse vom ' + fmtD(T[0]) + ' bis ' + fmtD(T[T.length - 1]) + (srcNote ? ' (' + srcNote + ')' : '') + '. Gespeichert nur in diesem Browser.';
+  applyStart();
+}
+function loadDemo(){ setData(DEMO.map(r => parseDate(r[0])), DEMO.map(r => r[1]), 'demo'); }
+function importText(text, label){
+  const r = parseCsv(text); const msg = $('importMsg');
+  if (r.error) { msg.className = 'msg err'; msg.textContent = r.error; return; }
+  if (srcKind !== 'repo') store.set('dax.data.v1', { T: r.T, P: r.P, note: label || '' });
+  msg.className = 'msg'; msg.textContent = nf0.format(r.T.length) + ' Datenpunkte übernommen.';
+  setData(r.T, r.P, 'csv', label);
+}
+
+/* ---------- Startpunkt und Ansicht ---------- */
+const lowerBound = (arr, x) => { let a = 0, b = arr.length; while (a < b) { const m = (a + b) >> 1; if (arr[m] < x) a = m + 1; else b = m; } return a; };
+function applyStart(){
+  const v = $('start').value; let ms = v ? parseDate(v) : NaN;
+  if (isNaN(ms)) ms = T[0];
+  let i = lowerBound(T, ms + 1) - 1;            // letzter Handelstag bis einschließlich Startdatum
+  if (i < 0) i = 0;
+  if (i > T.length - 2) i = Math.max(0, T.length - 2);
+  S.base = i; S.sel = -1; S.pending = [];
+  resetView(); updateStats(); updateHint(); schedule();
+}
+function resetView(){
+  const span = Math.max(T[T.length - 1] - T[S.base], 30 * DAY);
+  S.v0 = T[S.base] - span * 0.01; S.v1 = T[T.length - 1] + span * 0.03;
+}
+function clampView(){
+  const f0 = T[S.base], f1 = T[T.length - 1], fs = Math.max(f1 - f0, 30 * DAY);
+  let span = Math.min(Math.max(S.v1 - S.v0, 10 * DAY), fs * 1.25);
+  const lo = f0 - fs * 0.05, hi = f1 + fs * 0.12 - span;
+  const a = Math.min(Math.max(S.v0, lo), Math.max(lo, hi));
+  S.v0 = a; S.v1 = a + span;
+}
+function visRange(){
+  let lo = lowerBound(T, S.v0) - 1, hi = lowerBound(T, S.v1);
+  lo = Math.max(S.base, lo); hi = Math.min(T.length - 1, hi);
+  if (hi <= lo) hi = Math.min(T.length - 1, lo + 1);
+  return [lo, Math.max(hi, lo)];
+}
+function fitY(){
+  const [lo, hi] = visRange(); let mn = Infinity, mx = -Infinity;
+  for (let i = lo; i <= hi; i++) { if (P[i] < mn) mn = P[i]; if (P[i] > mx) mx = P[i]; }
+  const a = Math.log(mn), b = Math.log(mx); const pad = (b - a) * 0.09 || 0.05;
+  S.ly0 = a - pad; S.ly1 = b + pad;
+}
+const X = t => pl + (t - S.v0) / (S.v1 - S.v0) * (pr - pl);
+const tX = x => S.v0 + (x - pl) / (pr - pl) * (S.v1 - S.v0);
+const Yl = ly => pt + (S.ly1 - ly) / (S.ly1 - S.ly0) * (pb - pt);
+const Y = p => Yl(Math.log(p));
+const pY = y => Math.exp(S.ly1 - (y - pt) / (pb - pt) * (S.ly1 - S.ly0));
+function nearestIdx(t){
+  let i = lowerBound(T, t); if (i >= T.length) i = T.length - 1;
+  if (i > 0 && Math.abs(T[i - 1] - t) < Math.abs(T[i] - t)) i--;
+  return Math.min(Math.max(i, S.base), T.length - 1);
+}
+
+/* ---------- Indikatoren ---------- */
+function maArr(n, type){
+  const out = new Float64Array(P.length).fill(NaN);
+  if (type === 'ema') { const a = 2 / (n + 1); let e = P[0]; for (let i = 0; i < P.length; i++) { e = i === 0 ? P[0] : a * P[i] + (1 - a) * e; if (i >= n - 1) out[i] = e; } }
+  else { let s = 0; for (let i = 0; i < P.length; i++) { s += P[i]; if (i >= n) s -= P[i - n]; if (i >= n - 1) out[i] = s / n; } }
+  return out;
+}
+function bbArr(n, k){
+  const mid = new Float64Array(P.length).fill(NaN), up = mid.slice(), lo = mid.slice();
+  for (let i = n - 1; i < P.length; i++) {
+    let s = 0; for (let j = i - n + 1; j <= i; j++) s += P[j];
+    const m = s / n; let v = 0; for (let j = i - n + 1; j <= i; j++) v += (P[j] - m) * (P[j] - m);
+    const sd = Math.sqrt(v / n); mid[i] = m; up[i] = m + k * sd; lo[i] = m - k * sd;
+  }
+  return { mid, up, lo };
+}
+function computeInd(){
+  S.ind = {};
+  if (O.ma1.on) S.ind.ma1 = maArr(O.ma1.n, O.ma1.type);
+  if (O.ma2.on) S.ind.ma2 = maArr(O.ma2.n, O.ma2.type);
+  if (O.bb.on) S.ind.bb = bbArr(O.bb.n, O.bb.k);
+}
+function regress(i0, i1){
+  const n = i1 - i0 + 1; if (n < 3) return null;
+  const x0 = T[i0]; let sx = 0, sy = 0, sxx = 0, sxy = 0;
+  for (let i = i0; i <= i1; i++) { const x = (T[i] - x0) / YEAR, y = Math.log(P[i]); sx += x; sy += y; sxx += x * x; sxy += x * y; }
+  const den = n * sxx - sx * sx; if (!den) return null;
+  const b = (n * sxy - sx * sy) / den, a = (sy - b * sx) / n, my = sy / n;
+  let ss = 0, st = 0;
+  for (let i = i0; i <= i1; i++) { const x = (T[i] - x0) / YEAR, y = Math.log(P[i]), r = y - (a + b * x); ss += r * r; st += (y - my) * (y - my); }
+  return { x0, a, b, sd: Math.sqrt(ss / n), r2: st > 0 ? 1 - ss / st : 1, i0, i1 };
+}
+
+/* ---------- Zeichnungen ---------- */
+const TOOLS = [
+  { id:'cursor',  label:'Auswahl',      need:0, icon:'<path d="M5 3l12 7-5 1.5L9.5 17z"/>' },
+  { id:'trend',   label:'Trendlinie',   need:2, icon:'<path d="M3 16L17 5"/><circle cx="3" cy="16" r="1.6"/><circle cx="17" cy="5" r="1.6"/>' },
+  { id:'hline',   label:'Horizontale',  need:1, icon:'<path d="M2 10h16"/><path d="M5 7v6M15 7v6" opacity=".4"/>' },
+  { id:'vline',   label:'Vertikale',    need:1, icon:'<path d="M10 2v16"/><path d="M7 5h6M7 15h6" opacity=".4"/>' },
+  { id:'channel', label:'Kanal',        need:3, icon:'<path d="M2 15L15 5M5 18L18 8"/>' },
+  { id:'fib',     label:'Fibonacci',    need:2, icon:'<path d="M3 4h14M3 8h14M3 12h14M3 16h14"/>' },
+  { id:'measure', label:'Messen',       need:2, icon:'<path d="M3 15L15 3l2 2L5 17z"/><path d="M8 8l2 2M11 5l2 2M5 11l2 2"/>' }
+];
+const FIB = [0, .236, .382, .5, .618, .786, 1];
+const ord = (a, b) => a.t <= b.t ? [a, b] : [b, a];
+function lnAt(a, b, t){ return Math.log(a.p) + (Math.log(b.p) - Math.log(a.p)) / (b.t - a.t) * (t - a.t); }
+function trendSeg(a, b, ext, off){
+  [a, b] = ord(a, b); off = off || 0;
+  if (a.t === b.t) return [X(a.t), Yl(Math.log(a.p) + off), X(b.t), Yl(Math.log(b.p) + off)];
+  const te = ext ? Math.max(S.v1, b.t) : b.t;
+  return [X(a.t), Yl(Math.log(a.p) + off), X(te), Yl(lnAt(a, b, te) + off)];
+}
+function chanOff(p){ const [a, b] = ord(p[0], p[1]); return a.t === b.t ? 0 : Math.log(p[2].p) - lnAt(a, b, p[2].t); }
+function segsOf(d){
+  const p = d.pts;
+  switch (d.type) {
+    case 'trend': return p.length > 1 ? [trendSeg(p[0], p[1], d.ext)] : [];
+    case 'hline': { const y = Y(p[0].p); return [[pl, y, pr, y]]; }
+    case 'vline': { const x = X(p[0].t); return [[x, pt, x, pb]]; }
+    case 'channel': if (p.length < 2) return []; if (p.length < 3) return [trendSeg(p[0], p[1], d.ext)];
+      return [trendSeg(p[0], p[1], d.ext, 0), trendSeg(p[0], p[1], d.ext, chanOff(p))];
+    case 'fib': { if (p.length < 2) return []; const [a, b] = ord(p[0], p[1]); const x1 = X(a.t), x2 = X(d.ext ? Math.max(S.v1, b.t) : b.t);
+      const l0 = Math.log(p[1].p), l1 = Math.log(p[0].p); return FIB.map(L => { const y = Yl(l0 - (l0 - l1) * L); return [x1, y, x2, y]; }); }
+    case 'measure': return p.length > 1 ? [[X(p[0].t), Y(p[0].p), X(p[1].t), Y(p[1].p)]] : [];
+  }
+  return [];
+}
+function distSeg(px, py, s){
+  const dx = s[2] - s[0], dy = s[3] - s[1], l2 = dx * dx + dy * dy;
+  let u = l2 ? ((px - s[0]) * dx + (py - s[1]) * dy) / l2 : 0; u = Math.max(0, Math.min(1, u));
+  return Math.hypot(px - (s[0] + u * dx), py - (s[1] + u * dy));
+}
+function hitDrawing(x, y){
+  let best = -1, bd = 8;
+  S.drawings.forEach((d, i) => { for (const s of segsOf(d)) { const dd = distSeg(x, y, s); if (dd < bd) { bd = dd; best = i; } } });
+  return best;
+}
+function pointAt(x, y){
+  let t = tX(x), p = pY(y);
+  if (O.snap) { const i = nearestIdx(t); if (Math.abs(X(T[i]) - x) < 18 && Math.abs(Y(P[i]) - y) < 24) return { t: T[i], p: P[i] }; }
+  return { t, p };
+}
+function saveDrawings(){ store.set('dax.draw.v1', S.drawings); updateButtons(); }
+
+/* ---------- Zeichnen (Canvas) ---------- */
+const cv = $('cv'), ctx = cv.getContext('2d');
+const FONT = '500 11.5px Inter, system-ui, sans-serif';
+let css, raf = 0;
+const col = n => css.getPropertyValue(n).trim();
+function schedule(){ if (!raf) raf = requestAnimationFrame(() => { raf = 0; draw(); }); }
+
+function yTicks(lo, hi){
+  const r = hi / lo; let mult = null;
+  if (r > 25) mult = [1, 3]; else if (r > 8) mult = [1, 2, 5]; else if (r > 3) mult = [1, 1.5, 2, 3, 5, 7]; else if (r > 1.6) mult = [1, 1.2, 1.5, 2, 2.5, 3, 4, 5, 6, 7, 8, 9];
+  let out = [];
+  if (mult) for (let k = Math.floor(Math.log10(lo)) - 1; k <= Math.ceil(Math.log10(hi)); k++) for (const m of mult) { const v = m * Math.pow(10, k); if (v >= lo && v <= hi) out.push(v); }
+  if (!mult || out.length < 3) {
+    const raw = (hi - lo) / 6, mag = Math.pow(10, Math.floor(Math.log10(raw))), f = raw / mag;
+    const step = (f < 1.5 ? 1 : f < 3.5 ? 2 : f < 7.5 ? 5 : 10) * mag; out = [];
+    for (let v = Math.ceil(lo / step) * step; v <= hi; v += step) out.push(v);
+  }
+  return out;
+}
+function xTicks(){
+  const span = (S.v1 - S.v0) / DAY, out = [];
+  if (span <= 100) {
+    const steps = [1, 2, 5, 7, 14, 30], st = steps.find(s => s >= span / 7) || 30;
+    for (let d = Math.ceil(S.v0 / DAY / st) * st; d * DAY <= S.v1; d += st) { const dt = new Date(d * DAY); out.push({ t: d * DAY, label: dt.getUTCDate() + '. ' + MON[dt.getUTCMonth()], major: dt.getUTCDate() === 1 }); }
+  } else {
+    const steps = [1, 2, 3, 6, 12, 24, 60, 120], st = steps.find(s => s >= span / 30.44 / 10) || 120;
+    const d0 = new Date(S.v0); let k = Math.ceil((d0.getUTCFullYear() * 12 + d0.getUTCMonth()) / st) * st;
+    for (let n = 0; n < 400; n++, k += st) {
+      const yy = Math.floor(k / 12), mm = k % 12, t = Date.UTC(yy, mm, 1);
+      if (t > S.v1) break; if (t < S.v0) continue;
+      out.push({ t, label: st >= 12 ? String(yy) : MON[mm] + ' ' + String(yy).slice(2), major: mm === 0 });
+    }
+  }
+  return out;
+}
+function rrect(x, y, w, h, r){ ctx.beginPath(); if (ctx.roundRect) ctx.roundRect(x, y, w, h, r); else ctx.rect(x, y, w, h); }
+function tag(txt, x, y, bg, fg, align){
+  ctx.font = FONT; const w = ctx.measureText(txt).width + 10, h = 18;
+  const x0 = align === 'center' ? x - w / 2 : align === 'right' ? x - w : x;
+  ctx.fillStyle = bg; rrect(x0, y - h / 2, w, h, 3); ctx.fill();
+  ctx.fillStyle = fg; ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.fillText(txt, x0 + 5, y);
+}
+function poly(arr, lo, hi, color, w){
+  ctx.strokeStyle = color; ctx.lineWidth = w; ctx.beginPath(); let pen = false;
+  for (let i = lo; i <= hi; i++) { const v = arr[i]; if (isNaN(v)) { pen = false; continue; } const x = X(T[i]), y = Y(v); if (pen) ctx.lineTo(x, y); else { ctx.moveTo(x, y); pen = true; } }
+  ctx.stroke();
+}
+function band(up, lo2, i0, i1, color, alpha){
+  ctx.fillStyle = color; ctx.globalAlpha = alpha; let i = i0;
+  while (i <= i1) {
+    while (i <= i1 && isNaN(up[i])) i++; if (i > i1) break; const s = i;
+    ctx.beginPath(); for (let j = s; j <= i1 && !isNaN(up[j]); j++) { const x = X(T[j]), y = Y(up[j]); j === s ? ctx.moveTo(x, y) : ctx.lineTo(x, y); i = j + 1; }
+    for (let j = i - 1; j >= s; j--) ctx.lineTo(X(T[j]), Y(lo2[j])); ctx.closePath(); ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+}
+function drawOne(d, preview){
+  const c = d.type === 'fib' ? col('--fib') : d.type === 'measure' ? col('--fg') : col('--warm');
+  const sel = !preview && S.drawings[S.sel] === d, p = d.pts, segs = segsOf(d);
+  ctx.save(); ctx.beginPath(); ctx.rect(pl, pt, pr - pl, pb - pt); ctx.clip();
+  ctx.strokeStyle = c; ctx.lineWidth = sel ? 2.4 : 1.6; ctx.setLineDash(preview ? [5, 4] : []);
+  if (d.type === 'channel' && segs.length === 2) {
+    ctx.globalAlpha = .1; ctx.fillStyle = c; ctx.beginPath(); ctx.moveTo(segs[0][0], segs[0][1]); ctx.lineTo(segs[0][2], segs[0][3]); ctx.lineTo(segs[1][2], segs[1][3]); ctx.lineTo(segs[1][0], segs[1][1]); ctx.closePath(); ctx.fill(); ctx.globalAlpha = 1;
+    const m = trendSeg(p[0], p[1], d.ext, chanOff(p) / 2); ctx.setLineDash([4, 4]); ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(m[0], m[1]); ctx.lineTo(m[2], m[3]); ctx.stroke(); ctx.setLineDash(preview ? [5, 4] : []); ctx.lineWidth = sel ? 2.4 : 1.6;
+  }
+  if (d.type === 'hline' || d.type === 'vline') ctx.setLineDash([7, 4]);
+  segs.forEach((s, i) => {
+    if (d.type === 'fib') { ctx.globalAlpha = (i === 0 || i === segs.length - 1) ? 1 : .75; ctx.lineWidth = sel ? 1.8 : 1; }
+    ctx.beginPath(); ctx.moveTo(s[0], s[1]); ctx.lineTo(s[2], s[3]); ctx.stroke();
+  });
+  ctx.globalAlpha = 1; ctx.setLineDash([]);
+  if (d.type === 'fib' && p.length > 1) { ctx.globalAlpha = .5; ctx.setLineDash([2, 3]); ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(X(p[0].t), Y(p[0].p)); ctx.lineTo(X(p[1].t), Y(p[1].p)); ctx.stroke(); ctx.setLineDash([]); ctx.globalAlpha = 1; }
+  ctx.restore();
+  const bg = col('--panel');
+  if (d.type === 'trend' || d.type === 'channel') {
+    if (p.length > 1 && p[0].t !== p[1].t) { const [a, b] = ord(p[0], p[1]); const m = (Math.log(b.p) - Math.log(a.p)) / (b.t - a.t);
+      const ann = Math.exp(m * YEAR) - 1, x = Math.min(Math.max(X(b.t), pl + 40), pr - 50), y = Y(b.p); tag(fmtP(ann) + ' p.a.', x, y - 14, bg, c, 'center'); }
+  } else if (d.type === 'hline') { tag(nf2.format(p[0].p), pr + 2, Y(p[0].p), c, col('--bg'), 'left'); }
+  else if (d.type === 'vline') { tag(fmtD(p[0].t), X(p[0].t), pb + 12, c, col('--bg'), 'center'); }
+  else if (d.type === 'fib' && p.length > 1) {
+    const l0 = Math.log(p[1].p), l1 = Math.log(p[0].p); const [a] = ord(p[0], p[1]); const x = Math.max(X(a.t), pl) + 4;
+    ctx.save(); ctx.beginPath(); ctx.rect(pl, pt, pr - pl, pb - pt); ctx.clip();
+    FIB.forEach(L => { const lv = l0 - (l0 - l1) * L, y = Yl(lv); ctx.font = FONT; ctx.fillStyle = c; ctx.textAlign = 'left'; ctx.textBaseline = 'bottom'; ctx.fillText((L * 100).toFixed(1).replace('.', ',') + ' %  ' + nf0.format(Math.exp(lv)), x, y - 2); });
+    ctx.restore();
+  } else if (d.type === 'measure' && p.length > 1) {
+    const [a, b] = ord(p[0], p[1]); const days = (b.t - a.t) / DAY; const q = b.p / a.p - 1; const yrs = (b.t - a.t) / YEAR;
+    const parts = [fmtP((p[1].p / p[0].p) - 1), nf0.format(Math.round(days)) + ' Tage', (p[1].p - p[0].p >= 0 ? '+' : '\u2212') + nf0.format(Math.abs(p[1].p - p[0].p)) + ' Pkt'];
+    if (yrs > .1) parts.push(fmtP(Math.pow(b.p / a.p, 1 / yrs) - 1).replace(' %', ' % p.a.'));
+    const mx = (X(p[0].t) + X(p[1].t)) / 2, my = (Y(p[0].p) + Y(p[1].p)) / 2;
+    tag(parts.join('  \u00b7  '), Math.min(Math.max(mx, pl + 110), pr - 110), my - 16, col('--fg'), col('--bg'), 'center');
+    void q;
+  }
+  if (sel) { ctx.fillStyle = col('--panel'); ctx.strokeStyle = c; ctx.lineWidth = 2; p.forEach(pp => { ctx.beginPath(); ctx.arc(X(pp.t), Y(pp.p), 5, 0, 7); ctx.fill(); ctx.stroke(); }); }
+}
+function draw(){
+  css = getComputedStyle(document.documentElement);
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, W, H);
+  ctx.fillStyle = col('--panel'); ctx.fillRect(0, 0, W, H);
+  if (!T.length) return;
+  clampView(); fitY();
+  if (!S.ind) computeInd();
+  const [lo, hi] = visRange(), grid = col('--grid'), muted = col('--muted');
+  // Raster und Achsen
+  ctx.font = FONT; ctx.lineWidth = 1;
+  const yt = yTicks(Math.exp(S.ly0), Math.exp(S.ly1));
+  ctx.strokeStyle = grid; ctx.fillStyle = muted; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+  yt.forEach(v => { const y = Math.round(Y(v)) + .5; ctx.beginPath(); ctx.moveTo(pl, y); ctx.lineTo(pr, y); ctx.stroke(); ctx.fillText(nf0.format(v), pr + 6, y); });
+  const xt = xTicks(); ctx.textAlign = 'center'; ctx.textBaseline = 'top';
+  xt.forEach(k => { const x = Math.round(X(k.t)) + .5; ctx.strokeStyle = k.major ? col('--border') : grid; ctx.beginPath(); ctx.moveTo(x, pt); ctx.lineTo(x, pb); ctx.stroke(); if (x > pl + 14 && x < pr - 14) ctx.fillText(k.label, x, pb + 7); });
+  ctx.strokeStyle = col('--border'); ctx.strokeRect(pl + .5, pt + .5, pr - pl - 1, pb - pt - 1);
+  // Inhalt im Diagrammbereich
+  ctx.save(); ctx.beginPath(); ctx.rect(pl, pt, pr - pl, pb - pt); ctx.clip();
+  const legend = [];
+  if (O.reg.on) {
+    let i0 = S.base, i1 = T.length - 1; if (O.reg.scope === 'view') { i0 = lo; i1 = hi; }
+    const R = regress(i0, i1);
+    if (R) {
+      const tA = T[i0], tB = O.ext ? Math.max(S.v1, T[i1]) : T[i1];
+      const ln = (k, t) => R.a + R.b * (t - R.x0) / YEAR + k * R.sd;
+      const line = (k, w, dash) => { ctx.setLineDash(dash || []); ctx.lineWidth = w; ctx.beginPath(); ctx.moveTo(X(tA), Yl(ln(k, tA))); ctx.lineTo(X(tB), Yl(ln(k, tB))); ctx.stroke(); };
+      ctx.fillStyle = col('--reg'); ctx.globalAlpha = .07; ctx.beginPath(); ctx.moveTo(X(tA), Yl(ln(2, tA))); ctx.lineTo(X(tB), Yl(ln(2, tB))); ctx.lineTo(X(tB), Yl(ln(-2, tB))); ctx.lineTo(X(tA), Yl(ln(-2, tA))); ctx.closePath(); ctx.fill();
+      ctx.globalAlpha = .1; ctx.beginPath(); ctx.moveTo(X(tA), Yl(ln(1, tA))); ctx.lineTo(X(tB), Yl(ln(1, tB))); ctx.lineTo(X(tB), Yl(ln(-1, tB))); ctx.lineTo(X(tA), Yl(ln(-1, tA))); ctx.closePath(); ctx.fill(); ctx.globalAlpha = 1;
+      ctx.strokeStyle = col('--reg'); line(0, 1.6); line(1, 1, [5, 4]); line(-1, 1, [5, 4]); line(2, 1, [2, 3]); line(-2, 1, [2, 3]); ctx.setLineDash([]);
+      const g = Math.exp(R.b) - 1, dev = Math.log(P[T.length - 1]) - (R.a + R.b * (T[T.length - 1] - R.x0) / YEAR);
+      legend.push({ c: col('--reg'), t: 'Log-Regression ' + fmtP(g) + ' p.a.  \u00b7  R\u00b2 ' + R.r2.toFixed(2).replace('.', ',') + '  \u00b7  \u03c3 ' + nf2.format((Math.exp(R.sd) - 1) * 100) + ' %  \u00b7  letzter Kurs ' + (dev >= 0 ? '+' : '\u2212') + nf2.format(Math.abs(dev / R.sd)) + ' \u03c3' });
+    }
+  }
+  if (S.ind.bb) { band(S.ind.bb.up, S.ind.bb.lo, lo, hi, col('--bb'), .12); poly(S.ind.bb.up, lo, hi, col('--bb'), 1); poly(S.ind.bb.lo, lo, hi, col('--bb'), 1); poly(S.ind.bb.mid, lo, hi, col('--bb'), 1); legend.push({ c: col('--bb'), t: 'Bollinger (' + O.bb.n + ', ' + String(O.bb.k).replace('.', ',') + ' σ)' }); }
+  if (S.ind.ma1) { poly(S.ind.ma1, lo, hi, col('--ma1'), 1.6); legend.push({ c: col('--ma1'), t: O.ma1.type.toUpperCase() + ' ' + O.ma1.n }); }
+  if (S.ind.ma2) { poly(S.ind.ma2, lo, hi, col('--ma2'), 1.6); legend.push({ c: col('--ma2'), t: O.ma2.type.toUpperCase() + ' ' + O.ma2.n }); }
+  // Kurslinie: gerade Verbindungen zwischen den Schlusskursen
+  ctx.strokeStyle = col('--price'); ctx.lineWidth = 1.7; ctx.lineJoin = 'round'; ctx.beginPath();
+  for (let i = lo; i <= hi; i++) { const x = X(T[i]), y = Y(P[i]); i === lo ? ctx.moveTo(x, y) : ctx.lineTo(x, y); }
+  ctx.stroke();
+  const ppx = (pr - pl) / Math.max(1, (S.v1 - S.v0) / ((T[T.length - 1] - T[S.base]) / Math.max(1, T.length - 1 - S.base)));
+  if (ppx > 7) { ctx.fillStyle = col('--panel'); ctx.strokeStyle = col('--price'); ctx.lineWidth = 1.5; for (let i = lo; i <= hi; i++) { ctx.beginPath(); ctx.arc(X(T[i]), Y(P[i]), 2.6, 0, 7); ctx.fill(); ctx.stroke(); } }
+  ctx.restore();
+  // Zeichnungen
+  S.drawings.forEach(d => drawOne(d, false));
+  const tl = TOOLS.find(t => t.id === S.tool);
+  if (tl && tl.need && S.pending.length && S.hover) {
+    const cp = pointAt(S.hover.x, S.hover.y), pts = S.pending.concat([cp]);
+    if (pts.length >= 2) drawOne({ type: tl.id, pts, ext: O.ext }, true);
+  }
+  // Fadenkreuz und Tooltip
+  if (S.hover && S.hover.x >= pl && S.hover.x <= pr && S.hover.y >= pt && S.hover.y <= pb) {
+    const i = nearestIdx(tX(S.hover.x)), x = X(T[i]), y = Y(P[i]);
+    if (x >= pl && x <= pr) {
+      ctx.save(); ctx.beginPath(); ctx.rect(pl, pt, pr - pl, pb - pt); ctx.clip(); ctx.strokeStyle = muted; ctx.lineWidth = 1; ctx.setLineDash([3, 3]);
+      ctx.beginPath(); ctx.moveTo(x + .5, pt); ctx.lineTo(x + .5, pb); ctx.moveTo(pl, y + .5); ctx.lineTo(pr, y + .5); ctx.stroke(); ctx.setLineDash([]);
+      ctx.fillStyle = col('--panel'); ctx.strokeStyle = col('--price'); ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(x, y, 4.5, 0, 7); ctx.fill(); ctx.stroke(); ctx.restore();
+      tag(nf2.format(P[i]), pr + 2, y, col('--price'), col('--panel'), 'left');
+      tag(fmtD(T[i]), Math.min(Math.max(x, pl + 36), pr - 36), pb + 14, col('--price'), col('--panel'), 'center');
+      const lines = [fmtDL(T[i]), 'Schluss  ' + nf2.format(P[i]), 'seit Start  ' + fmtP(P[i] / P[S.base] - 1)];
+      if (i > 0) lines.push('zum Vorwert  ' + fmtP(P[i] / P[i - 1] - 1));
+      [['ma1', O.ma1], ['ma2', O.ma2]].forEach(([k, o]) => { if (S.ind[k] && !isNaN(S.ind[k][i])) lines.push(o.type.toUpperCase() + ' ' + o.n + '  ' + nf2.format(S.ind[k][i])); });
+      ctx.font = FONT; const w = Math.max(...lines.map(l => ctx.measureText(l).width)) + 18, h = lines.length * 17 + 10;
+      let tx = x + 14, ty = y - h - 12; if (tx + w > pr) tx = x - w - 14; if (ty < pt) ty = y + 14; if (ty + h > pb) ty = pb - h - 4;
+      ctx.fillStyle = col('--panel'); ctx.strokeStyle = col('--border'); ctx.lineWidth = 1; rrect(tx, ty, w, h, 6); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = col('--fg'); ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+      lines.forEach((l, k) => { ctx.fillStyle = k === 0 ? muted : col('--fg'); ctx.fillText(l, tx + 9, ty + 14 + k * 17); });
+    }
+  }
+  // Legende
+  if (legend.length) {
+    ctx.font = FONT; let ly = pt + 14;
+    legend.forEach(l => { const w = ctx.measureText(l.t).width + 26; ctx.globalAlpha = .88; ctx.fillStyle = col('--panel'); rrect(pl + 6, ly - 10, Math.min(w, pr - pl - 12), 20, 4); ctx.fill(); ctx.globalAlpha = 1; ctx.fillStyle = l.c; ctx.fillRect(pl + 12, ly - 1.5, 10, 3); ctx.fillStyle = col('--fg'); ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.fillText(l.t, pl + 28, ly); ly += 24; });
+  }
+}
+
+/* ---------- Eingabe ---------- */
+function updateHint(){
+  const t = TOOLS.find(x => x.id === S.tool), n = S.pending.length;
+  const msg = {
+    cursor: 'Ziehen verschiebt, Mausrad oder Zwei-Finger-Geste zoomt. Zeichnung anklicken zum Auswählen, Punkte ziehen zum Ändern, Entf löscht.',
+    trend: n ? 'Zweiten Punkt der Trendlinie setzen.' : 'Trendlinie: ersten Punkt setzen. Das Label zeigt die Steigung in Prozent pro Jahr.',
+    hline: 'Klick setzt eine horizontale Linie auf den Kurs.',
+    vline: 'Klick setzt eine vertikale Linie auf das Datum.',
+    channel: ['Kanal: ersten Punkt der Basislinie setzen.', 'Zweiten Punkt der Basislinie setzen.', 'Dritten Punkt setzen. Er legt die parallele Linie fest.'][n],
+    fib: n ? 'Endpunkt der Bewegung setzen. Die Stufen sind logarithmisch verteilt.' : 'Fibonacci: Startpunkt der Bewegung setzen.',
+    measure: n ? 'Zweiten Messpunkt setzen.' : 'Messen: ersten Punkt setzen.'
+  }[t.id];
+  $('hint').textContent = msg + (t.id !== 'cursor' ? '  Esc bricht ab.' : '');
+  cv.className = (t.id !== 'cursor' ? 'draw' : '') + (S.drag && S.drag.kind === 'pan' ? ' drag' : '');
+}
+function setTool(id){
+  S.tool = id; S.pending = []; if (id !== 'cursor') S.sel = -1;
+  document.querySelectorAll('.tool').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.tool === id)));
+  updateHint(); updateButtons(); schedule();
+}
+function updateButtons(){ $('btnDel').hidden = S.sel < 0; $('btnUndo').disabled = !S.drawings.length; $('btnClear').disabled = !S.drawings.length; }
+function addPoint(pt0){
+  const tl = TOOLS.find(t => t.id === S.tool); S.pending.push(pt0);
+  if (S.pending.length >= tl.need) {
+    S.drawings.push({ type: tl.id, pts: S.pending.slice(), ext: O.ext }); S.pending = []; saveDrawings();
+    S.tool = 'cursor'; S.sel = S.drawings.length - 1; setTool('cursor'); S.sel = S.drawings.length - 1; updateButtons();
+  }
+  updateHint(); schedule();
+}
+function removeSel(){ if (S.sel >= 0) { S.drawings.splice(S.sel, 1); S.sel = -1; saveDrawings(); schedule(); } }
+function zoomAt(x, f){
+  const ta = tX(x), span = Math.min(Math.max((S.v1 - S.v0) * f, 10 * DAY), (T[T.length - 1] - T[S.base] || 30 * DAY) * 1.25);
+  S.v0 = ta - (x - pl) / (pr - pl) * span; S.v1 = S.v0 + span; schedule();
+}
+const ptrs = new Map(); let pinch = 0;
+const local = e => { const r = cv.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
+cv.addEventListener('pointerdown', e => {
+  const { x, y } = local(e); ptrs.set(e.pointerId, { x, y }); try { cv.setPointerCapture(e.pointerId); } catch (_) {}
+  if (ptrs.size === 2) { const [a, b] = [...ptrs.values()]; pinch = Math.hypot(a.x - b.x, a.y - b.y); S.drag = null; return; }
+  S.drag = { kind: 'pending', sx: x, sy: y, v0: S.v0, v1: S.v1, moved: false };
+  if (S.tool === 'cursor' && S.sel >= 0) { S.drawings[S.sel].pts.forEach((p, k) => { if (Math.hypot(X(p.t) - x, Y(p.p) - y) < 11) { S.drag.kind = 'handle'; S.drag.k = k; } }); }
+});
+cv.addEventListener('pointermove', e => {
+  const { x, y } = local(e); if (ptrs.has(e.pointerId)) ptrs.set(e.pointerId, { x, y });
+  if (ptrs.size === 2) { const [a, b] = [...ptrs.values()], d = Math.hypot(a.x - b.x, a.y - b.y); if (pinch && d > 0) zoomAt((a.x + b.x) / 2, pinch / d); pinch = d; return; }
+  const dr = S.drag;
+  if (dr) {
+    if (!dr.moved && Math.hypot(x - dr.sx, y - dr.sy) > 4) { dr.moved = true; if (dr.kind === 'pending') { dr.kind = 'pan'; updateHint(); } }
+    if (dr.moved && dr.kind === 'pan') { const dt = -(x - dr.sx) / (pr - pl) * (dr.v1 - dr.v0); S.v0 = dr.v0 + dt; S.v1 = dr.v1 + dt; }
+    if (dr.moved && dr.kind === 'handle') { S.drawings[S.sel].pts[dr.k] = pointAt(x, y); }
+  }
+  S.hover = { x, y }; schedule();
+});
+function endPtr(e){
+  const { x, y } = local(e); ptrs.delete(e.pointerId); if (ptrs.size < 2) pinch = 0;
+  const dr = S.drag; S.drag = null;
+  if (dr && !dr.moved && e.type === 'pointerup') {
+    if (x >= pl && x <= pr && y >= pt && y <= pb) {
+      if (S.tool !== 'cursor') addPoint(pointAt(x, y));
+      else { S.sel = hitDrawing(x, y); updateButtons(); }
+    }
+    if (e.pointerType !== 'mouse') S.hover = { x, y };
+  }
+  if (dr && dr.moved && dr.kind === 'handle') saveDrawings();
+  updateHint(); schedule();
+}
+cv.addEventListener('pointerup', endPtr);
+cv.addEventListener('pointercancel', endPtr);
+cv.addEventListener('pointerleave', e => { if (e.pointerType === 'mouse' && !S.drag) { S.hover = null; schedule(); } });
+cv.addEventListener('wheel', e => { e.preventDefault(); zoomAt(local(e).x, Math.exp(e.deltaY * (e.ctrlKey ? .01 : .0015))); }, { passive: false });
+window.addEventListener('keydown', e => {
+  const tg = e.target.tagName; if (tg === 'INPUT' || tg === 'TEXTAREA' || tg === 'SELECT') return;
+  if (e.key === 'Escape') { if (S.pending.length || S.tool !== 'cursor') setTool('cursor'); else { S.sel = -1; updateButtons(); schedule(); } }
+  else if ((e.key === 'Delete' || e.key === 'Backspace') && S.sel >= 0) { e.preventDefault(); removeSel(); }
+  else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); $('btnUndo').click(); }
+});
+
+/* ---------- Oberfläche ---------- */
+function buildUi(){
+  const tb = $('tools');
+  TOOLS.forEach((t, i) => {
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'tool'; b.dataset.tool = t.id; b.title = t.label;
+    b.setAttribute('aria-pressed', String(t.id === 'cursor'));
+    b.innerHTML = '<svg viewBox="0 0 20 20" aria-hidden="true">' + t.icon + '</svg><span>' + t.label + '</span>';
+    b.addEventListener('click', () => setTool(t.id)); tb.appendChild(b);
+    if (i === 0) { const s = document.createElement('i'); s.className = 'sep'; tb.appendChild(s); }
+  });
+  const pre = $('presets');
+  [['31.12.2008', () => '2008-12-31'], ['10 Jahre', last => shift(last, -10)], ['5 Jahre', last => shift(last, -5)], ['1 Jahr', last => shift(last, -1)], ['Laufendes Jahr', last => (new Date(last).getUTCFullYear() - 1) + '-12-31'], ['Alle Daten', () => iso(T[0])]].forEach(([label, fn]) => {
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'chip'; b.textContent = label;
+    b.addEventListener('click', () => { $('start').value = fn(T[T.length - 1]); applyStart(); }); pre.appendChild(b);
+  });
+}
+function shift(ms, years){ const d = new Date(ms); d.setUTCFullYear(d.getUTCFullYear() + years); return d.toISOString().slice(0, 10); }
+function readOpts(){
+  O.ma1 = { on: $('ma1On').checked, type: $('ma1Type').value, n: Math.max(2, +$('ma1N').value || 50) };
+  O.ma2 = { on: $('ma2On').checked, type: $('ma2Type').value, n: Math.max(2, +$('ma2N').value || 200) };
+  O.bb = { on: $('bbOn').checked, n: Math.max(2, +$('bbN').value || 20), k: Math.max(.5, +$('bbK').value || 2) };
+  O.reg = { on: $('regOn').checked, scope: $('regScope').value };
+  O.ext = $('extOn').checked; O.snap = $('snapOn').checked;
+  store.set('dax.opts.v1', O); S.ind = null; schedule();
+}
+function restoreOpts(){
+  const s = store.get('dax.opts.v1'); if (s) { ['ma1', 'ma2', 'bb', 'reg'].forEach(k => { if (s[k]) Object.assign(O[k], s[k]); }); if (typeof s.ext === 'boolean') O.ext = s.ext; if (typeof s.snap === 'boolean') O.snap = s.snap; }
+  $('ma1On').checked = O.ma1.on; $('ma1Type').value = O.ma1.type; $('ma1N').value = O.ma1.n;
+  $('ma2On').checked = O.ma2.on; $('ma2Type').value = O.ma2.type; $('ma2N').value = O.ma2.n;
+  $('bbOn').checked = O.bb.on; $('bbN').value = O.bb.n; $('bbK').value = O.bb.k;
+  $('regOn').checked = O.reg.on; $('regScope').value = O.reg.scope; $('extOn').checked = O.ext; $('snapOn').checked = O.snap;
+}
+function updateStats(){
+  const b = S.base, l = T.length - 1, p0 = P[b], p1 = P[l], yrs = (T[l] - T[b]) / YEAR, tot = p1 / p0 - 1;
+  let peak = P[b], pk = b, mdd = 0, mi = b, mp = b, hi = b, lw = b;
+  for (let i = b; i <= l; i++) { if (P[i] > P[hi]) hi = i; if (P[i] < P[lw]) lw = i; if (P[i] > peak) { peak = P[i]; pk = i; } const dd = P[i] / peak - 1; if (dd < mdd) { mdd = dd; mi = i; mp = pk; } }
+  const cls = v => v >= 0 ? 'pos' : 'neg';
+  const cell = (k, v, sub, c) => '<div><dt>' + k + '</dt><dd' + (c ? ' class="' + c + '"' : '') + '>' + v + (sub ? '<small>' + sub + '</small>' : '') + '</dd></div>';
+  $('stats').innerHTML =
+    cell('Startpunkt', nf2.format(p0), fmtD(T[b])) + cell('Letzter Kurs', nf2.format(p1), fmtD(T[l])) +
+    cell('Gesamt', fmtP(tot), nf0.format(Math.round((T[l] - T[b]) / DAY)) + ' Tage', cls(tot)) +
+    (yrs > .1 ? cell('Pro Jahr (CAGR)', fmtP(Math.pow(p1 / p0, 1 / yrs) - 1), 'geometrisch', cls(p1 - p0)) : '') +
+    cell('Größter Rückgang', fmtP(mdd), fmtD(T[mp]) + ' bis ' + fmtD(T[mi]), 'neg') +
+    cell('Höchster Schluss', nf2.format(P[hi]), fmtD(T[hi])) + cell('Niedrigster Schluss', nf2.format(P[lw]), fmtD(T[lw]));
+}
+function resize(){
+  const box = $('chartBox'); W = box.clientWidth; H = box.clientHeight; dpr = window.devicePixelRatio || 1;
+  cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
+  pl = 8; pr = W - (W < 520 ? 54 : 64); pt = 10; pb = H - 28; schedule();
+}
+
+['ma1On','ma1Type','ma1N','ma2On','ma2Type','ma2N','bbOn','bbN','bbK','regOn','regScope','extOn','snapOn'].forEach(id => $(id).addEventListener('input', readOpts));
+$('start').addEventListener('change', applyStart);
+$('btnReset').addEventListener('click', () => { resetView(); schedule(); });
+$('btnUndo').addEventListener('click', () => { S.drawings.pop(); S.sel = -1; saveDrawings(); schedule(); });
+$('btnDel').addEventListener('click', removeSel);
+let armed = 0;
+$('btnClear').addEventListener('click', e => {
+  if (!armed) { e.target.textContent = 'Wirklich alle entfernen?'; armed = setTimeout(() => { armed = 0; e.target.textContent = 'Alle entfernen'; }, 3000); return; }
+  clearTimeout(armed); armed = 0; e.target.textContent = 'Alle entfernen'; S.drawings = []; S.sel = -1; saveDrawings(); schedule();
+});
+$('btnDemo').addEventListener('click', () => { try { localStorage.removeItem('dax.data.v1'); } catch (e) {} $('importMsg').textContent = ''; loadDemo(); });
+$('btnPaste').addEventListener('click', () => importText($('paste').value, 'eingefügter Text'));
+function readFile(f){ const r = new FileReader(); r.onload = () => importText(String(r.result), f.name); r.onerror = () => { $('importMsg').className = 'msg err'; $('importMsg').textContent = 'Die Datei konnte nicht gelesen werden.'; }; r.readAsText(f); }
+$('file').addEventListener('change', e => { if (e.target.files[0]) readFile(e.target.files[0]); e.target.value = ''; });
+['dragover', 'drop'].forEach(ev => window.addEventListener(ev, e => { e.preventDefault(); if (ev === 'drop' && e.dataTransfer.files[0]) { $('dataBox').open = true; readFile(e.dataTransfer.files[0]); } }));
+new ResizeObserver(resize).observe($('chartBox'));
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', schedule);
+new MutationObserver(schedule).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+
+buildUi(); restoreOpts();
+S.drawings = (store.get('dax.draw.v1') || []).filter(d => d && Array.isArray(d.pts) && d.pts.every(p => isFinite(p.t) && p.p > 0));
+updateButtons(); updateHint(); resize();
+(async () => {
+  try {
+    const r = await fetch('data/dax.csv', { cache: 'no-cache' });
+    if (r.ok) { const p = parseCsv(await r.text()); if (!p.error) { setData(p.T, p.P, 'repo', 'data/dax.csv'); return; } }
+  } catch (e) {}
+  const saved = store.get('dax.data.v1');
+  if (saved && Array.isArray(saved.T) && saved.T.length > 1 && saved.T.length === saved.P.length) setData(saved.T, saved.P, 'csv', saved.note); else loadDemo();
+})();
+})();
+</script>
+</body>
+</html>
