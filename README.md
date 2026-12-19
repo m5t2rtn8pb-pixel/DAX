@@ -4,12 +4,14 @@ Interaktive Charts für DAX, S&P 500, Nasdaq Composite und Nikkei 225. Reines HT
 
 Drei Modi:
 
-- **Trend & Zeichnen:** Tagesschlusskurse auf logarithmischer Skala, Startpunkt wählbar (Standard 31.12.2008), Trendlinie, Kanal, Fibonacci, Messen, Log-Regression, gleitende Durchschnitte und Bollinger-Bänder.
+Die App startet mit einer Startseite, von der drei Analyse-Räume erreichbar sind. Jeder Raum hat eine eigene Adresse (`#trend`, `#bull-bear`, `#vergleich`), der Zurück-Pfeil und die Zurück-Taste des Browsers führen zur Startseite.
+
+- **Trend:** Tagesschlusskurse auf logarithmischer Skala, Startpunkt wählbar (Standard 31.12.2008), Log-Regression mit ±1σ- und ±2σ-Kanal, gleitende Durchschnitte und Bollinger-Bänder. Unter dem Chart lässt sich ein eigener Kanal einstellen: vertikal verschieben, Steigung ändern (in Prozentpunkten pro Jahr, gedreht um die Kanalmitte), Breite in σ. „Zurücksetzen“ führt zum Regressionskanal zurück. Mit „Kanal einfrieren“ und „Regression einfrieren“ bleiben Kanal bzw. Regression bei Wechsel von Startpunkt und Zeitraum unverändert.
 - **Bull & Bear:** Aufwärts- und Abwärtsphasen relativ zum 18-Monats-Durchschnitt der Monatsschlusskurse, in drei Ansichten: Phasen (mit Dauer in Monaten), Abweichung vom Schnitt in Prozent und kumulierte Rendite je Phase. Dazu Kennzahlen und eine sortierbare Phasenliste.
 
 - **Vergleich:** Alle Indizes ab einem wählbaren Startpunkt (Standard 31.12.2008) auf 100 normiert, logarithmisch oder linear, mit Tooltip über alle Linien, Kennzahlen (Gesamt, pro Jahr, Schwankung, größter Rückgang) und Korrelation der Monatsrenditen. Indizes lassen sich in der Leiste ein- und ausblenden. Startet ein Index später als der Startpunkt, ist er an seinem ersten Tag 100.
 
-Zeichnungen und importierte CSV-Dateien werden je Index im Browser gespeichert.
+Kanal-Einstellungen (inklusive eingefrorener Stände) und importierte CSV-Dateien werden je Index im Browser gespeichert. Zeichenwerkzeuge gibt es nicht mehr; früher gespeicherte Zeichnungen werden nicht mehr angezeigt.
 
 ## Bull & Bear: Definition
 
