@@ -2,10 +2,12 @@
 
 Interaktive Charts für DAX, S&P 500, Nasdaq Composite und Nikkei 225. Reines HTML und JavaScript, keine Abhängigkeiten außer der Schrift von Google Fonts.
 
-Zwei Modi:
+Drei Modi:
 
 - **Trend & Zeichnen:** Tagesschlusskurse auf logarithmischer Skala, Startpunkt wählbar (Standard 31.12.2008), Trendlinie, Kanal, Fibonacci, Messen, Log-Regression, gleitende Durchschnitte und Bollinger-Bänder.
 - **Bull & Bear:** Aufwärts- und Abwärtsphasen relativ zum 18-Monats-Durchschnitt der Monatsschlusskurse, in drei Ansichten: Phasen (mit Dauer in Monaten), Abweichung vom Schnitt in Prozent und kumulierte Rendite je Phase. Dazu Kennzahlen und eine sortierbare Phasenliste.
+
+- **Vergleich:** Alle Indizes ab einem wählbaren Startpunkt (Standard 31.12.2008) auf 100 normiert, logarithmisch oder linear, mit Tooltip über alle Linien, Kennzahlen (Gesamt, pro Jahr, Schwankung, größter Rückgang) und Korrelation der Monatsrenditen. Indizes lassen sich in der Leiste ein- und ausblenden. Startet ein Index später als der Startpunkt, ist er an seinem ersten Tag 100.
 
 Zeichnungen und importierte CSV-Dateien werden je Index im Browser gespeichert.
 
@@ -16,7 +18,7 @@ Zeichnungen und importierte CSV-Dateien werden je Index im Browser gespeichert.
 - Rendite einer Phase: Kursveränderung vom Monatsschluss vor Phasenbeginn bis zum Phasenende, ohne Dividenden.
 - Mittelwerte (Dauer, Rendite) zählen nur abgeschlossene Phasen im sichtbaren Zeitraum.
 - Das ±15 %-Band ist der Durchschnitt mal 1,15 und mal 0,85, die Zone in der Abweichungsansicht ist einstellbar (Standard unter −10 %).
-- Der Modus braucht Daten mit mindestens einem Punkt pro Monat über mehrere Jahre. Mit den eingebauten Beispieldaten zeigt er nur einen Hinweis.
+- Der Bull-&-Bear-Modus braucht Daten mit mindestens einem Punkt pro Monat über mehrere Jahre. Mit den eingebauten Beispieldaten zeigt er nur einen Hinweis.
 
 ## Hosten auf GitHub Pages
 

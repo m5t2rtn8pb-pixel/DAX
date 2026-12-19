@@ -102,6 +102,14 @@ table.ph tr.sel td{background:var(--grid)}
 .pill.bear{color:var(--neg);font-weight:600}
 .chip[aria-pressed=true]{background:var(--accent);color:var(--on-accent);border-color:var(--accent)}
 .note{margin:10px 0 0;color:var(--muted);font-size:12px;max-width:80ch}
+#cmpBox{height:clamp(380px,62vh,680px)}
+.cmpctl{gap:10px 18px}
+.sw{width:10px;height:10px;border-radius:50%;background:var(--c,var(--muted));display:inline-block;flex:none}
+.chip.sers{gap:8px}
+.chip.sers[aria-pressed=true]{border-color:var(--c);box-shadow:inset 0 0 0 1px var(--c);background:var(--panel);color:var(--fg)}
+.chip.sers[aria-pressed=false]{opacity:.6}
+table.ph.corr td,table.ph.corr thead th{text-align:center}
+table.ph.corr th.rowh{text-align:left;color:var(--fg);text-transform:none;letter-spacing:0;font-size:13px;font-weight:500;position:static}
 </style>
 </head>
 <body>
@@ -119,7 +127,7 @@ table.ph tr.sel td{background:var(--grid)}
 
   <div class="row" role="group" aria-label="Modus" id="modes"></div>
 
-  <div class="row" role="group" aria-label="Index" id="indices"></div>
+  <div class="row" role="group" aria-label="Index" id="indices" data-mode="main bb"></div>
 
   <div class="row" role="group" aria-label="Schnellauswahl Startpunkt" id="presets" data-mode="main"></div>
 
@@ -198,7 +206,35 @@ table.ph tr.sel td{background:var(--grid)}
     <p class="note">Bull: Monatsschluss über dem einfachen 18-Monats-Durchschnitt, Bear: darunter. Die Rendite einer Phase ist die Kursveränderung vom Monatsschluss vor Phasenbeginn bis zum Phasenende, ohne Dividenden. Mittelwerte zählen nur abgeschlossene Phasen. Die laufende Phase und der laufende Monat sind vorläufig.</p>
   </section>
 
-  <details class="card" id="dataBox">
+  <div class="row cmpctl" id="cmpCtl" data-mode="cmp" hidden>
+    <label class="field" for="cmpStart"><span>Startpunkt (= 100)</span><input type="date" id="cmpStart"></label>
+    <div class="row" id="cmpPresets" role="group" aria-label="Schnellauswahl Startpunkt"></div>
+    <label class="opt"><input type="checkbox" id="cmpLog" checked>Logarithmische Skala</label>
+  </div>
+  <div class="row" id="cmpSeries" role="group" aria-label="Indizes im Vergleich" data-mode="cmp" hidden></div>
+
+  <div class="card chart" id="cmpBox" data-mode="cmp" hidden>
+    <canvas id="cvc" role="img" aria-label="Vergleich der Indizes, ab dem Startpunkt auf 100 normiert"></canvas>
+  </div>
+  <p class="hint" id="cmpHint" data-mode="cmp" hidden></p>
+
+  <section class="card tablecard" id="cmpTable" data-mode="cmp" hidden>
+    <div class="row tablehead"><h2 class="h2s">Kennzahlen ab Startpunkt</h2></div>
+    <div class="tscroll">
+      <table class="ph">
+        <thead><tr><th>Index</th><th>Stand</th><th>Gesamt</th><th>Pro Jahr</th><th>Schwankung p.a.</th><th>Größter Rückgang</th></tr></thead>
+        <tbody id="cmpBody"></tbody>
+      </table>
+    </div>
+    <div id="cmpCorrWrap" hidden>
+      <h2 class="h2s" style="margin:16px 0 8px">Korrelation der Monatsrenditen</h2>
+      <div class="tscroll"><table class="ph corr" id="cmpCorr"></table></div>
+    </div>
+    <p class="note">Stand: Indexwert, Startpunkt = 100. Pro Jahr: geometrisches Mittel. Schwankung: Standardabweichung der Monatsrenditen, auf ein Jahr hochgerechnet. Größter Rückgang: tiefster Abstand zum vorherigen Höchststand. Alle Werte sind Kursveränderungen ohne Dividenden und ohne Währungsumrechnung.</p>
+    <p class="note" id="cmpFoot" hidden>* Beispieldaten mit nur einem Wert pro Jahr: Schwankung und Korrelation werden nicht berechnet, der größte Rückgang ist nur grob.</p>
+  </section>
+
+  <details class="card" id="dataBox" data-mode="main bb">
     <summary>Daten und Import</summary>
     <div class="body">
       <p id="dataInfo"></p>
@@ -338,6 +374,7 @@ function activate(){
 function setData(id, ts, ps, kind, note){
   D[id] = { T: ts, P: ps, kind, note: note || '' };
   if (id === IX) activate();
+  if (MODE === 'cmp') cmpDataChanged();
 }
 function loadDemo(id){ const c = INDICES[id]; setData(id, c.demo.map(r => parseDate(r[0])), c.demo.map(r => r[1]), 'demo'); }
 function initLocal(id){
@@ -489,9 +526,9 @@ function pointAt(x, y){
 function saveDrawings(){ store.set('ix.draw.' + IX, S.drawings); updateButtons(); }
 
 /* ---------- Zeichnen (Canvas) ---------- */
-const cv = $('cv'), cvb = $('cvb');
+const cv = $('cv'), cvb = $('cvb'), cvc = $('cvc');
 let ctx = cv.getContext('2d');
-const ctxM = ctx, ctxB = cvb.getContext('2d');
+const ctxM = ctx, ctxB = cvb.getContext('2d'), ctxC = cvc.getContext('2d');
 const FONT = '500 11.5px Inter, system-ui, sans-serif';
 let css, raf = 0;
 const col = n => css.getPropertyValue(n).trim();
@@ -787,20 +824,22 @@ function bbSchedule(){ if (!braf) braf = requestAnimationFrame(() => { braf = 0;
 /* ----- Modus und Oberfläche ----- */
 function updateSub(){
   const c = INDICES[IX];
-  $('subTxt').textContent = MODE === 'bb'
+  $('subTxt').textContent = MODE === 'cmp'
+    ? 'Vergleich: Kursverläufe ab dem Startpunkt auf 100 normiert'
+    : MODE === 'bb'
     ? c.name + ': Aufwärts- und Abwärtsphasen relativ zum 18-Monats-Durchschnitt der Monatsschlusskurse'
     : c.name + '-Tagesschlusskurse, logarithmische Skala, Datenpunkte mit geraden Linien verbunden';
 }
 function setMode(m){
   MODE = m; store.set('ix.mode', m);
-  document.querySelectorAll('[data-mode]').forEach(el => { el.hidden = el.dataset.mode !== m; });
+  document.querySelectorAll('[data-mode]').forEach(el => { el.hidden = !el.dataset.mode.split(' ').includes(m); });
   document.querySelectorAll('[data-md]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.md === m)));
   updateSub();
-  if (m === 'bb') { bbResize(); bbRender(); } else { resize(); schedule(); }
+  if (m === 'bb') { bbResize(); bbRender(); } else if (m === 'cmp') { cmpBuild(); CMP.win = null; cmpResize(); cmpRender(); } else { resize(); schedule(); }
 }
 function buildModeUi(){
   const mb = $('modes');
-  [['main', 'Trend & Zeichnen'], ['bb', 'Bull & Bear']].forEach(([id, label]) => {
+  [['main', 'Trend & Zeichnen'], ['bb', 'Bull & Bear'], ['cmp', 'Vergleich']].forEach(([id, label]) => {
     const b = document.createElement('button'); b.type = 'button'; b.className = 'tool'; b.dataset.md = id; b.textContent = label;
     b.setAttribute('aria-pressed', String(id === MODE)); b.addEventListener('click', () => setMode(id)); mb.appendChild(b);
   });
@@ -1211,9 +1250,232 @@ window.addEventListener('keydown', e => {
   if (MODE !== 'bb' || e.key !== 'Escape') return; const tg = e.target.tagName; if (tg === 'INPUT' || tg === 'TEXTAREA' || tg === 'SELECT') return; bbSelect(-1, false);
 });
 
+/* ---------- Vergleich ---------- */
+//#cmpcalc-begin
+function pearson(a, b){
+  const n = a.length; if (n < 3) return NaN;
+  let ma = 0, mb = 0; for (let i = 0; i < n; i++) { ma += a[i]; mb += b[i]; } ma /= n; mb /= n;
+  let sab = 0, saa = 0, sbb = 0;
+  for (let i = 0; i < n; i++) { const x = a[i] - ma, y = b[i] - mb; sab += x * y; saa += x * x; sbb += y * y; }
+  return saa > 0 && sbb > 0 ? sab / Math.sqrt(saa * sbb) : NaN;
+}
+function cmpMetricsOf(xs, ys, coarse){
+  const n = xs.length, yrs = (xs[n - 1] - xs[0]) / YEAR, tot = ys[n - 1] / ys[0] - 1;
+  const r = { now: ys[n - 1], tot, cagr: yrs > .5 ? Math.pow(1 + tot, 1 / yrs) - 1 : NaN, vol: NaN, dd: 0, rets: null };
+  let peak = ys[0]; for (let i = 0; i < n; i++) { if (ys[i] > peak) peak = ys[i]; r.dd = Math.min(r.dd, ys[i] / peak - 1); }
+  if (!coarse) {
+    const mo = monthlyOf(xs, ys);
+    if (mo.mp.length >= 24 && mo.gaps <= Math.max(2, mo.span * .08)) {
+      const rets = new Map(); for (let k = 1; k < mo.mp.length; k++) rets.set(mo.keys[k], mo.mp[k] / mo.mp[k - 1] - 1);
+      const v = [...rets.values()], mean = v.reduce((a, b) => a + b, 0) / v.length;
+      r.vol = Math.sqrt(v.reduce((a, b) => a + (b - mean) * (b - mean), 0) / (v.length - 1)) * Math.sqrt(12); r.rets = rets;
+    }
+  }
+  return r;
+}
+function corrOf(ra, rb){
+  const a = [], b = []; ra.forEach((v, k) => { if (rb.has(k)) { a.push(v); b.push(rb.get(k)); } });
+  return a.length >= 24 ? pearson(a, b) : NaN;
+}
+//#cmpcalc-end
+
+const CMP = { on: { dax: true, spx: true, ixic: true, n225: true }, log: true, start: Date.UTC(2008, 11, 31), win: null, hover: null, drag: null, L: null, series: [], metrics: {} };
+const CMP_COL = { dax: '--price', spx: '--warm', ixic: '--ma2', n225: '--ma1' };
+let cW = 300, cH = 400, cdpr = 1, craf = 0;
+const MIN_CMP = 60 * DAY;
+function cmpSchedule(){ if (!craf) craf = requestAnimationFrame(() => { craf = 0; cmpDraw(); }); }
+const cmpVis = () => CMP.series.filter(s => CMP.on[s.id]);
+
+function cmpBuild(){
+  CMP.series = Object.keys(INDICES).filter(id => D[id]).map(id => {
+    const d = D[id]; let b = lowerBound(d.T, CMP.start + 1) - 1;
+    b = Math.min(Math.max(b, 0), Math.max(0, d.T.length - 2));
+    const base = d.P[b], xs = d.T.slice(b), ys = d.P.slice(b).map(v => v / base * 100);
+    return { id, name: INDICES[id].name, kind: d.kind, xs, ys, late: d.T[b] > CMP.start + 10 * DAY };
+  });
+  CMP.metrics = {}; CMP.series.forEach(s => { CMP.metrics[s.id] = cmpMetricsOf(s.xs, s.ys, s.kind === 'demo'); });
+}
+function cmpDataChanged(){ cmpBuild(); CMP.win = null; cmpRender(); }
+function cmpExtent(){
+  const v = cmpVis(); return v.length ? [Math.min(...v.map(s => s.xs[0])), Math.max(...v.map(s => s.xs[s.xs.length - 1]))] : [CMP.start, CMP.start + 365 * DAY];
+}
+function cmpWin(){ if (!CMP.win) { const [a, b] = cmpExtent(); CMP.win = { v0: a, v1: b + Math.max(b - a, MIN_CMP) * 0.03 }; } return CMP.win; }
+function cmpClamp(w){
+  const [a, b] = cmpExtent(), fs = Math.max(b - a, MIN_CMP), span = Math.min(Math.max(w.v1 - w.v0, MIN_CMP), fs * 1.15);
+  const lo = a - fs * .03, hi = b + fs * .08 - span; w.v0 = Math.min(Math.max(w.v0, lo), Math.max(lo, hi)); w.v1 = w.v0 + span;
+}
+function cmpAt(s, t){ const i = lowerBound(s.xs, t + 1) - 1; if (i < 0) return -1; if (i === s.xs.length - 1 && t - s.xs[i] > 10 * DAY) return -1; return i; }
+function cmpSetStart(ms){
+  if (isNaN(ms)) return; CMP.start = ms; $('cmpStart').value = iso(ms); cmpBuild(); CMP.win = null; cmpRender();
+}
+function cmpSave(){ store.set('ix.cmp.v1', { on: CMP.on, log: CMP.log }); }
+function cmpRestore(){
+  const s = store.get('ix.cmp.v1');
+  if (s) { if (s.on) Object.keys(CMP.on).forEach(k => { if (typeof s.on[k] === 'boolean') CMP.on[k] = s.on[k]; }); if (typeof s.log === 'boolean') CMP.log = s.log; }
+  $('cmpLog').checked = CMP.log; $('cmpStart').value = iso(CMP.start);
+}
+function buildCmpUi(){
+  const sr = $('cmpSeries');
+  Object.entries(INDICES).forEach(([id, c]) => {
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'chip sers'; b.dataset.cs = id;
+    const sw = document.createElement('span'); sw.className = 'sw'; sw.style.setProperty('--c', 'var(' + CMP_COL[id] + ')');
+    b.append(sw, c.name); b.setAttribute('aria-pressed', String(CMP.on[id]));
+    b.addEventListener('click', () => { CMP.on[id] = !CMP.on[id]; b.setAttribute('aria-pressed', String(CMP.on[id])); cmpSave(); CMP.win = null; cmpRender(); });
+    sr.appendChild(b);
+  });
+  const lastMs = () => { const v = cmpVis(); return v.length ? Math.max(...v.map(s => s.xs[s.xs.length - 1])) : Date.now(); };
+  const pr = $('cmpPresets');
+  [['31.12.2008', () => Date.UTC(2008, 11, 31)], ['10 Jahre', () => parseDate(shift(lastMs(), -10))], ['5 Jahre', () => parseDate(shift(lastMs(), -5))], ['1 Jahr', () => parseDate(shift(lastMs(), -1))],
+    ['Laufendes Jahr', () => Date.UTC(new Date(lastMs()).getUTCFullYear() - 1, 11, 31)],
+    ['Gemeinsamer Beginn', () => Math.max(...Object.keys(INDICES).filter(id => CMP.on[id] && D[id]).map(id => D[id].T[0]), -Infinity)]].forEach(([label, fn]) => {
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'chip'; b.textContent = label;
+    b.addEventListener('click', () => { const v = fn(); if (isFinite(v)) cmpSetStart(v); }); pr.appendChild(b);
+  });
+  $('cmpStart').addEventListener('change', e => cmpSetStart(parseDate(e.target.value)));
+  $('cmpLog').addEventListener('input', () => { CMP.log = $('cmpLog').checked; cmpSave(); cmpSchedule(); });
+}
+function cmpHint(){
+  const vis = cmpVis(), parts = ['Alle Linien starten am Startpunkt bei 100.'];
+  const demo = vis.filter(s => s.kind === 'demo').map(s => s.name); if (demo.length) parts.push('Beispieldaten (nur Jahresschlusskurse): ' + demo.join(', ') + '.');
+  const late = vis.filter(s => s.late).map(s => s.name + ' ab ' + fmtD(s.xs[0])); if (late.length) parts.push('Später startend, dort = 100: ' + late.join(', ') + '.');
+  parts.push('Ziehen verschiebt, Mausrad zoomt, die Leiste blendet Indizes ein oder aus. Daten laden geht in den Modi Trend & Zeichnen und Bull & Bear unter „Daten und Import“.');
+  $('cmpHint').textContent = parts.join(' ');
+}
+function cmpRenderTable(){
+  const vis = cmpVis(), body = $('cmpBody'); body.textContent = '';
+  $('cmpTable').hidden = !vis.length;
+  vis.forEach(s => {
+    const m = CMP.metrics[s.id], tr = document.createElement('tr');
+    const add = (t, cls) => { const td = document.createElement('td'); td.textContent = t; if (cls) td.className = cls; tr.appendChild(td); return td; };
+    const nm = add(''); const sw = document.createElement('span'); sw.className = 'sw'; sw.style.setProperty('--c', 'var(' + CMP_COL[s.id] + ')'); nm.append(sw, ' ' + s.name + (s.kind === 'demo' ? ' *' : ''));
+    add(nf2.format(m.now)); add(fmtP0(m.tot), m.tot >= 0 ? 'pos' : 'neg');
+    add(isNaN(m.cagr) ? '\u2013' : fmtP(m.cagr), m.cagr >= 0 ? 'pos' : 'neg');
+    add(isNaN(m.vol) ? '\u2013' : nf2.format(m.vol * 100) + ' %'); add(fmtP0(m.dd) + (s.kind === 'demo' ? ' *' : ''), 'neg');
+    body.appendChild(tr);
+  });
+  const cg = $('cmpCorr'); cg.textContent = '';
+  const withR = vis.filter(s => CMP.metrics[s.id].rets);
+  $('cmpCorrWrap').hidden = withR.length < 2;
+  if (withR.length >= 2) {
+    const hr = document.createElement('tr'); hr.appendChild(document.createElement('th'));
+    withR.forEach(s => { const th = document.createElement('th'); th.textContent = s.name; hr.appendChild(th); });
+    const thead = document.createElement('thead'); thead.appendChild(hr); cg.appendChild(thead);
+    const tb = document.createElement('tbody');
+    withR.forEach(a => {
+      const tr = document.createElement('tr'); const h = document.createElement('th'); h.textContent = a.name; h.className = 'rowh'; tr.appendChild(h);
+      withR.forEach(b => {
+        const td = document.createElement('td'), c = a === b ? 1 : corrOf(CMP.metrics[a.id].rets, CMP.metrics[b.id].rets);
+        td.textContent = isNaN(c) ? '\u2013' : nf2.format(c); if (!isNaN(c)) td.style.background = 'color-mix(in srgb, var(--accent) ' + Math.round(Math.abs(c) * 38) + '%, transparent)'; tr.appendChild(td);
+      });
+      tb.appendChild(tr);
+    });
+    cg.appendChild(tb);
+  }
+  $('cmpFoot').hidden = !vis.some(s => s.kind === 'demo');
+}
+function cmpRender(){ cmpHint(); cmpRenderTable(); cmpSchedule(); }
+function cmpResize(){
+  const box = $('cmpBox'), w = box.clientWidth, h = box.clientHeight; if (!w || !h) return;
+  cW = w; cH = h; cdpr = window.devicePixelRatio || 1; cvc.width = Math.round(w * cdpr); cvc.height = Math.round(h * cdpr); cmpSchedule();
+}
+function cmpDraw(){
+  css = getComputedStyle(document.documentElement);
+  ctx = ctxC;
+  try { cmpDrawInner(); } finally { ctx = ctxM; }
+}
+function cmpDrawInner(){
+  ctx.setTransform(cdpr, 0, 0, cdpr, 0, 0); ctx.clearRect(0, 0, cW, cH); ctx.fillStyle = col('--panel'); ctx.fillRect(0, 0, cW, cH);
+  const vis = cmpVis(), pl = 8, pr = cW - (cW < 520 ? 54 : 64), top = 10, bot = cH - 26;
+  if (!vis.length) { halo('Wähle mindestens einen Index aus.', cW / 2, cH / 2, col('--muted'), 'center', 'middle'); CMP.L = null; return; }
+  const w = cmpWin(); cmpClamp(w);
+  const X2 = t => pl + (t - w.v0) / (w.v1 - w.v0) * (pr - pl), tX2 = x => w.v0 + (x - pl) / (pr - pl) * (w.v1 - w.v0);
+  const f = CMP.log ? Math.log : (x => x);
+  let mn = 100, mx = 100; const rng = {};
+  vis.forEach(s => {
+    const lo = Math.max(0, lowerBound(s.xs, w.v0) - 1), hi = Math.max(lo, Math.min(s.xs.length - 1, lowerBound(s.xs, w.v1))); rng[s.id] = [lo, hi];
+    for (let i = lo; i <= hi; i++) { if (s.ys[i] < mn) mn = s.ys[i]; if (s.ys[i] > mx) mx = s.ys[i]; }
+  });
+  const a = f(mn), b = f(mx), pad = (b - a) * .07 || .05, ylo = CMP.log ? a - pad : Math.max(0, a - pad), yhi = b + pad;
+  const Y2 = v => top + (yhi - f(v)) / (yhi - ylo) * (bot - top);
+  const grid = col('--grid'), muted = col('--muted'), fg = col('--fg'), panelBg = col('--panel');
+  ctx.font = FONT; ctx.lineWidth = 1;
+  (CMP.log ? yTicks(Math.exp(ylo), Math.exp(yhi)) : linTicks(ylo, yhi)).forEach(v => {
+    const y = Math.round(Y2(v)) + .5; if (y < top || y > bot) return;
+    ctx.strokeStyle = grid; ctx.beginPath(); ctx.moveTo(pl, y); ctx.lineTo(pr, y); ctx.stroke();
+    ctx.fillStyle = muted; ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.fillText(nf0.format(v), pr + 6, y);
+  });
+  const xt = xTicks(w.v0, w.v1);
+  xt.forEach(k => { const x = Math.round(X2(k.t)) + .5; if (x < pl || x > pr) return; ctx.strokeStyle = k.major ? col('--border') : grid; ctx.beginPath(); ctx.moveTo(x, top); ctx.lineTo(x, bot); ctx.stroke(); });
+  ctx.fillStyle = muted; ctx.textAlign = 'center'; ctx.textBaseline = 'top';
+  xt.forEach(k => { const x = X2(k.t); if (x > pl + 14 && x < pr - 14) ctx.fillText(k.label, x, bot + 7); });
+  ctx.strokeStyle = col('--border'); ctx.strokeRect(pl + .5, top + .5, pr - pl - 1, bot - top - 1);
+  ctx.save(); ctx.beginPath(); ctx.rect(pl, top, pr - pl, bot - top); ctx.clip();
+  const y100 = Math.round(Y2(100)) + .5; ctx.strokeStyle = fg; ctx.globalAlpha = .55; ctx.setLineDash([5, 4]); ctx.beginPath(); ctx.moveTo(pl, y100); ctx.lineTo(pr, y100); ctx.stroke(); ctx.setLineDash([]); ctx.globalAlpha = 1;
+  ctx.lineJoin = 'round'; ctx.lineWidth = 1.8;
+  vis.forEach(s => {
+    const [lo, hi] = rng[s.id]; ctx.strokeStyle = col(CMP_COL[s.id]); ctx.beginPath();
+    for (let i = lo; i <= hi; i++) { const x = X2(s.xs[i]), y = Y2(s.ys[i]); i === lo ? ctx.moveTo(x, y) : ctx.lineTo(x, y); }
+    ctx.stroke();
+  });
+  ctx.restore();
+  // Endbeschriftung
+  const ends = vis.filter(s => X2(s.xs[s.xs.length - 1]) <= pr + 1 && X2(s.xs[s.xs.length - 1]) >= pl).map(s => ({ s, x: X2(s.xs[s.xs.length - 1]), y: Y2(s.ys[s.ys.length - 1]) })).sort((p, q) => p.y - q.y);
+  for (let i = 1; i < ends.length; i++) if (ends[i].y < ends[i - 1].y + 15) ends[i].y = ends[i - 1].y + 15;
+  ends.forEach(e => halo(e.s.name + '  ' + nf0.format(e.s.ys[e.s.ys.length - 1]), e.x - 6, Math.min(bot - 8, Math.max(top + 8, e.y)), col(CMP_COL[e.s.id]), 'right', 'middle'));
+  // Fadenkreuz und Tooltip
+  CMP.L = { pl, pr, top, bot, tX2 };
+  const hv = CMP.hover;
+  if (hv && hv.x >= pl && hv.x <= pr && hv.y >= top && hv.y <= bot) {
+    const t = tX2(hv.x); ctx.save(); ctx.strokeStyle = muted; ctx.lineWidth = 1; ctx.setLineDash([3, 3]); ctx.beginPath(); ctx.moveTo(Math.round(hv.x) + .5, top); ctx.lineTo(Math.round(hv.x) + .5, bot); ctx.stroke(); ctx.setLineDash([]);
+    const rows = [];
+    vis.forEach(s => { const i = cmpAt(s, t); if (i < 0) return; rows.push({ s, i }); ctx.fillStyle = panelBg; ctx.strokeStyle = col(CMP_COL[s.id]); ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(X2(s.xs[i]), Y2(s.ys[i]), 4.2, 0, 7); ctx.fill(); ctx.stroke(); });
+    ctx.restore();
+    rows.sort((p, q) => q.s.ys[q.i] - p.s.ys[p.i]);
+    const lines = [[fmtDL(t), muted]].concat(rows.map(r => [r.s.name + (r.s.kind === 'demo' ? ' *' : '') + '  ' + nf2.format(r.s.ys[r.i]) + '  (' + fmtP0(r.s.ys[r.i] / 100 - 1) + ')', col(CMP_COL[r.s.id])]));
+    ctx.font = FONT; const tw = Math.max(...lines.map(l => ctx.measureText(l[0]).width)) + 18, th = lines.length * 17 + 10;
+    let tx = hv.x + 14, ty = hv.y - th - 12; if (tx + tw > pr) tx = hv.x - tw - 14; if (tx < pl) tx = pl + 4; if (ty < top) ty = hv.y + 14; if (ty + th > bot) ty = bot - th - 4;
+    ctx.fillStyle = panelBg; ctx.strokeStyle = col('--border'); ctx.lineWidth = 1; rrect(tx, ty, tw, th, 6); ctx.fill(); ctx.stroke();
+    ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; lines.forEach((l, k) => { ctx.fillStyle = l[1]; ctx.fillText(l[0], tx + 9, ty + 14 + k * 17); });
+  }
+}
+
+/* ----- Eingabe ----- */
+const cptrs = new Map(); let cpinch = 0;
+const clocal = e => { const r = cvc.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
+function cmpZoomAt(x, fct){
+  if (!CMP.L) return; const w = cmpWin(), L = CMP.L, ta = L.tX2(x), [a, b] = cmpExtent();
+  const span = Math.min(Math.max((w.v1 - w.v0) * fct, MIN_CMP), Math.max(b - a, MIN_CMP) * 1.15);
+  w.v0 = ta - (x - L.pl) / (L.pr - L.pl) * span; w.v1 = w.v0 + span; cmpSchedule();
+}
+cvc.addEventListener('pointerdown', e => {
+  const { x, y } = clocal(e); cptrs.set(e.pointerId, { x, y }); try { cvc.setPointerCapture(e.pointerId); } catch (_) {}
+  if (cptrs.size === 2) { const [p, q] = [...cptrs.values()]; cpinch = Math.hypot(p.x - q.x, p.y - q.y); CMP.drag = null; return; }
+  const w = cmpWin(); CMP.drag = { sx: x, sy: y, v0: w.v0, v1: w.v1, moved: false };
+});
+cvc.addEventListener('pointermove', e => {
+  if (!CMP.L) return; const { x, y } = clocal(e); if (cptrs.has(e.pointerId)) cptrs.set(e.pointerId, { x, y });
+  if (cptrs.size === 2) { const [p, q] = [...cptrs.values()], dd = Math.hypot(p.x - q.x, p.y - q.y); if (cpinch && dd > 0) cmpZoomAt((p.x + q.x) / 2, cpinch / dd); cpinch = dd; return; }
+  const dr = CMP.drag, L = CMP.L;
+  if (dr) {
+    if (!dr.moved && Math.hypot(x - dr.sx, y - dr.sy) > 4) { dr.moved = true; cvc.classList.add('drag'); }
+    if (dr.moved) { const w = cmpWin(), dt = -(x - dr.sx) / (L.pr - L.pl) * (dr.v1 - dr.v0); w.v0 = dr.v0 + dt; w.v1 = dr.v1 + dt; }
+  }
+  CMP.hover = { x, y }; cmpSchedule();
+});
+function cmpEnd(e){
+  const { x, y } = clocal(e); cptrs.delete(e.pointerId); if (cptrs.size < 2) cpinch = 0;
+  const dr = CMP.drag; CMP.drag = null; cvc.classList.remove('drag');
+  if (dr && !dr.moved && e.type === 'pointerup' && e.pointerType !== 'mouse') CMP.hover = { x, y };
+  cmpSchedule();
+}
+cvc.addEventListener('pointerup', cmpEnd);
+cvc.addEventListener('pointercancel', cmpEnd);
+cvc.addEventListener('pointerleave', e => { if (e.pointerType === 'mouse' && !CMP.drag) { CMP.hover = null; cmpSchedule(); } });
+cvc.addEventListener('wheel', e => { e.preventDefault(); cmpZoomAt(clocal(e).x, Math.exp(e.deltaY * (e.ctrlKey ? .01 : .0015))); }, { passive: false });
+
 /* ---------- Oberfläche ---------- */
 function buildUi(){
-  buildModeUi(); buildBbUi();
+  buildModeUi(); buildBbUi(); buildCmpUi();
   const ib = $('indices');
   Object.entries(INDICES).forEach(([id, c]) => {
     const b = document.createElement('button'); b.type = 'button'; b.className = 'tool'; b.dataset.ix = id; b.textContent = c.name;
@@ -1286,14 +1548,15 @@ $('file').addEventListener('change', e => { if (e.target.files[0]) readFile(e.ta
 ['dragover', 'drop'].forEach(ev => window.addEventListener(ev, e => { e.preventDefault(); if (ev === 'drop' && e.dataTransfer.files[0]) { $('dataBox').open = true; readFile(e.dataTransfer.files[0]); } }));
 new ResizeObserver(resize).observe($('chartBox'));
 new ResizeObserver(bbResize).observe($('bbBox'));
-matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { schedule(); bbSchedule(); });
-new MutationObserver(() => { schedule(); bbSchedule(); }).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+new ResizeObserver(cmpResize).observe($('cmpBox'));
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { schedule(); bbSchedule(); cmpSchedule(); });
+new MutationObserver(() => { schedule(); bbSchedule(); cmpSchedule(); }).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
 
 buildUi(); restoreOpts();
 { const a = store.get('ix.active'); if (typeof a === 'string' && INDICES[a]) IX = a; }
-bbRestore();
+bbRestore(); cmpRestore();
 Object.keys(INDICES).forEach(initLocal);
-setMode(store.get('ix.mode') === 'bb' ? 'bb' : 'main');
+{ const sm = store.get('ix.mode'); setMode(sm === 'bb' || sm === 'cmp' ? sm : 'main'); }
 updateButtons(); updateHint(); resize();
 Object.keys(INDICES).forEach(fetchRepo);
 })();
