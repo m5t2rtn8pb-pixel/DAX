@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>DAX Log-Chart</title>
+<title>Index Log-Chart</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600&display=swap">
 <style>
@@ -87,13 +87,15 @@ details a{color:var(--accent)}
 <div class="wrap">
   <header class="top">
     <div>
-      <h1>DAX Log-Chart</h1>
-      <p class="sub">Tagesschlusskurse, logarithmische Skala, Datenpunkte mit geraden Linien verbunden <span class="pill" id="srcPill"></span></p>
+      <h1>Index Log-Chart</h1>
+      <p class="sub"><span id="ixName">DAX</span>-Tagesschlusskurse, logarithmische Skala, Datenpunkte mit geraden Linien verbunden <span class="pill" id="srcPill"></span></p>
     </div>
     <label class="field" for="start"><span>Startpunkt</span>
       <input type="date" id="start" value="2008-12-31">
     </label>
   </header>
+
+  <div class="row" role="group" aria-label="Index" id="indices"></div>
 
   <div class="row" role="group" aria-label="Schnellauswahl Startpunkt" id="presets"></div>
 
@@ -142,8 +144,8 @@ details a{color:var(--accent)}
         <input type="file" id="file" accept=".csv,.txt,text/csv,text/plain" hidden>
         <button class="btn" id="btnDemo" type="button">Beispieldaten wiederherstellen</button>
       </div>
-      <p>Die Datei lässt sich auch auf das Diagramm ziehen. Erkannt werden Exporte von Stooq (Symbol ^DAX), Yahoo Finance (^GDAXI, Historical Data), investing.com und finanzen.net: Trennzeichen Komma, Semikolon oder Tab, Datum als JJJJ-MM-TT, TT.MM.JJJJ oder MM/TT/JJJJ, Zahlen mit Punkt oder Komma als Dezimaltrenner.</p>
-      <p>Quellen: <a href="https://stooq.com/q/d/?s=%5Edax" rel="noopener">Stooq ^DAX</a>, <a href="https://finance.yahoo.com/quote/%5EGDAXI/history/" rel="noopener">Yahoo Finance ^GDAXI</a>. Dort Zeitraum ab 2008 wählen und als CSV herunterladen.</p>
+      <p>Die Datei lässt sich auch auf das Diagramm ziehen. Die Datei wird für den gewählten Index übernommen. Erkannt werden Exporte von Stooq, Yahoo Finance (Historical Data), investing.com und finanzen.net: Trennzeichen Komma, Semikolon oder Tab, Datum als JJJJ-MM-TT, TT.MM.JJJJ oder MM/TT/JJJJ, Zahlen mit Punkt oder Komma als Dezimaltrenner.</p>
+      <p id="srcLinks"></p>
       <label class="field" for="paste"><span>Oder Text einfügen</span></label>
       <textarea id="paste" placeholder="Date,Open,High,Low,Close,Volume&#10;2008-12-30,4810.20,..."></textarea>
       <div class="row"><button class="btn" id="btnPaste" type="button">Eingefügte Daten übernehmen</button></div>
@@ -159,8 +161,13 @@ const DAY = 864e5, YEAR = 365.25 * DAY;
 const MON = ['Jan','Feb','Mär','Apr','Mai','Jun','Jul','Aug','Sep','Okt','Nov','Dez'];
 const $ = id => document.getElementById(id);
 
-/* Beispieldaten: letzte Handelstage der Jahre, gerundet aus dem Gedächtnis. Nicht für Auswertungen gedacht. */
-const DEMO = [["2008-12-30",4810.20],["2009-12-30",5957.43],["2010-12-30",6914.19],["2011-12-30",5898.35],["2012-12-28",7612.39],["2013-12-30",9552.16],["2014-12-30",9805.55],["2015-12-30",10743.01],["2016-12-30",11481.06],["2017-12-29",12917.64],["2018-12-28",10558.96],["2019-12-30",13249.01],["2020-12-30",13718.78],["2021-12-30",15884.86],["2022-12-30",13923.59],["2023-12-29",16751.64],["2024-12-30",19909.14]];
+/* Beispieldaten: letzte Handelstage der Jahre 2008 bis 2024, gerundet aus dem Gedächtnis. Nicht für Auswertungen gedacht. */
+const INDICES = {
+  dax: { name: "DAX", file: 'data/dax.csv', stooq: "^dax", yahoo: "^GDAXI", demo: [["2008-12-30", 4810.2], ["2009-12-30", 5957.43], ["2010-12-30", 6914.19], ["2011-12-30", 5898.35], ["2012-12-28", 7612.39], ["2013-12-30", 9552.16], ["2014-12-30", 9805.55], ["2015-12-30", 10743.01], ["2016-12-30", 11481.06], ["2017-12-29", 12917.64], ["2018-12-28", 10558.96], ["2019-12-30", 13249.01], ["2020-12-30", 13718.78], ["2021-12-30", 15884.86], ["2022-12-30", 13923.59], ["2023-12-29", 16751.64], ["2024-12-30", 19909.14]] },
+  spx: { name: "S&P 500", file: 'data/spx.csv', stooq: "^spx", yahoo: "^GSPC", demo: [["2008-12-31", 903.25], ["2009-12-31", 1115.1], ["2010-12-31", 1257.64], ["2011-12-30", 1257.6], ["2012-12-31", 1426.19], ["2013-12-31", 1848.36], ["2014-12-31", 2058.9], ["2015-12-31", 2043.94], ["2016-12-30", 2238.83], ["2017-12-29", 2673.61], ["2018-12-31", 2506.85], ["2019-12-31", 3230.78], ["2020-12-31", 3756.07], ["2021-12-31", 4766.18], ["2022-12-30", 3839.5], ["2023-12-29", 4769.83], ["2024-12-31", 5881.63]] },
+  ixic: { name: "Nasdaq Composite", file: 'data/ixic.csv', stooq: "^ndq", yahoo: "^IXIC", demo: [["2008-12-31", 1577.03], ["2009-12-31", 2269.15], ["2010-12-31", 2652.87], ["2011-12-30", 2605.15], ["2012-12-31", 3019.51], ["2013-12-31", 4176.59], ["2014-12-31", 4736.05], ["2015-12-31", 5007.41], ["2016-12-30", 5383.12], ["2017-12-29", 6903.39], ["2018-12-31", 6635.28], ["2019-12-31", 8972.6], ["2020-12-31", 12888.28], ["2021-12-31", 15644.97], ["2022-12-30", 10466.48], ["2023-12-29", 15011.35], ["2024-12-31", 19310.79]] },
+  n225: { name: "Nikkei 225", file: 'data/n225.csv', stooq: "^nkx", yahoo: "^N225", demo: [["2008-12-30", 8859.56], ["2009-12-30", 10546.44], ["2010-12-30", 10228.92], ["2011-12-30", 8455.35], ["2012-12-28", 10395.18], ["2013-12-30", 16291.31], ["2014-12-30", 17450.77], ["2015-12-30", 19033.71], ["2016-12-30", 19114.37], ["2017-12-29", 22764.94], ["2018-12-28", 20014.77], ["2019-12-30", 23656.62], ["2020-12-30", 27444.17], ["2021-12-30", 28791.71], ["2022-12-30", 26094.5], ["2023-12-29", 33464.17], ["2024-12-30", 39894.54]] },
+};
 
 //#parse-begin
 function parseNum(s){
@@ -215,6 +222,7 @@ function parseCsv(text){
 
 /* ---------- Zustand ---------- */
 let T = [], P = [], srcKind = 'demo', srcNote = '';
+let IX = 'dax'; const D = {};
 const S = { base: 0, v0: 0, v1: 1, ly0: 0, ly1: 1, tool: 'cursor', pending: [], drawings: [], sel: -1, hover: null, drag: null, ind: null };
 const O = { ma1:{on:false,type:'sma',n:50}, ma2:{on:false,type:'sma',n:200}, bb:{on:false,n:20,k:2}, reg:{on:true,scope:'start'}, ext:true, snap:true };
 let pl = 8, pr = 100, pt = 10, pb = 100, W = 300, H = 300, dpr = 1;
@@ -233,26 +241,59 @@ const fmtP = v => (v >= 0 ? '+' : '\u2212') + nf2.format(Math.abs(v * 100)) + ' 
 const iso = ms => new Date(ms).toISOString().slice(0, 10);
 
 /* ---------- Daten ---------- */
-function setData(ts, ps, kind, note){
-  T = ts; P = ps; srcKind = kind; srcNote = note || '';
-  S.drag = null; S.pending = []; S.hover = null; S.ind = null;
-  const pill = $('srcPill');
-  if (kind === 'demo') { pill.className = 'pill warn'; pill.textContent = 'Beispieldaten: ' + T.length + ' Jahresschlusskurse'; }
-  else { pill.className = 'pill'; pill.textContent = nf0.format(T.length) + ' Schlusskurse, ' + fmtD(T[0]) + ' bis ' + fmtD(T[T.length - 1]); }
-  $('dataInfo').textContent = kind === 'demo'
-    ? 'Eingebaut sind nur die Jahresschlusskurse 2008 bis 2024 als Beispiel (aus dem Gedächtnis, ohne Gewähr). Für echte Tagesschlusskurse bitte eine CSV-Datei laden. Sie bleibt danach in diesem Browser gespeichert.'
-    : kind === 'repo'
-      ? 'Geladen aus ' + srcNote + ': ' + nf0.format(T.length) + ' Tagesschlusskurse vom ' + fmtD(T[0]) + ' bis ' + fmtD(T[T.length - 1]) + '. Eine hier geladene CSV-Datei gilt nur bis zum nächsten Neuladen.'
-      : 'Geladen: ' + nf0.format(T.length) + ' Tagesschlusskurse vom ' + fmtD(T[0]) + ' bis ' + fmtD(T[T.length - 1]) + (srcNote ? ' (' + srcNote + ')' : '') + '. Gespeichert nur in diesem Browser.';
-  applyStart();
+function loadDrawings(id){
+  const v = store.get('ix.draw.' + id) || (id === 'dax' ? store.get('dax.draw.v1') : null) || [];
+  return Array.isArray(v) ? v.filter(d => d && Array.isArray(d.pts) && d.pts.every(p => isFinite(p.t) && p.p > 0)) : [];
 }
-function loadDemo(){ setData(DEMO.map(r => parseDate(r[0])), DEMO.map(r => r[1]), 'demo'); }
+function updateLinks(){
+  const c = INDICES[IX], p = $('srcLinks');
+  const mk = (t, h) => { const a = document.createElement('a'); a.href = h; a.rel = 'noopener'; a.textContent = t; return a; };
+  p.textContent = 'Quellen für ' + c.name + ': ';
+  p.append(mk('Stooq ' + c.stooq, 'https://stooq.com/q/d/?s=' + encodeURIComponent(c.stooq)), ', ',
+    mk('Yahoo Finance ' + c.yahoo, 'https://finance.yahoo.com/quote/' + encodeURIComponent(c.yahoo) + '/history/'),
+    '. Dort Zeitraum ab 2008 wählen und als CSV herunterladen.');
+}
+function activate(){
+  const d = D[IX], c = INDICES[IX];
+  T = d.T; P = d.P; srcKind = d.kind; srcNote = d.note || '';
+  S.drag = null; S.pending = []; S.hover = null; S.ind = null; S.sel = -1;
+  S.drawings = loadDrawings(IX);
+  $('ixName').textContent = c.name;
+  cv.setAttribute('aria-label', c.name + '-Schlusskurse, logarithmische Skala');
+  document.querySelectorAll('[data-ix]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.ix === IX)));
+  const pill = $('srcPill');
+  if (srcKind === 'demo') { pill.className = 'pill warn'; pill.textContent = 'Beispieldaten: ' + T.length + ' Jahresschlusskurse'; }
+  else { pill.className = 'pill'; pill.textContent = nf0.format(T.length) + ' Schlusskurse, ' + fmtD(T[0]) + ' bis ' + fmtD(T[T.length - 1]); }
+  const span = nf0.format(T.length) + ' Tagesschlusskurse vom ' + fmtD(T[0]) + ' bis ' + fmtD(T[T.length - 1]);
+  $('dataInfo').textContent = srcKind === 'demo'
+    ? 'Für ' + c.name + ' sind nur die Jahresschlusskurse 2008 bis 2024 als Beispiel eingebaut (aus dem Gedächtnis, ohne Gewähr). Für echte Tagesschlusskurse bitte eine CSV-Datei laden. Sie bleibt danach in diesem Browser gespeichert.'
+    : srcKind === 'repo'
+      ? 'Geladen aus ' + srcNote + ': ' + span + '. Eine hier geladene CSV-Datei gilt nur bis zum nächsten Neuladen.'
+      : 'Geladen: ' + span + (srcNote ? ' (' + srcNote + ')' : '') + '. Gespeichert nur in diesem Browser.';
+  updateLinks(); updateButtons(); applyStart();
+}
+function setData(id, ts, ps, kind, note){
+  D[id] = { T: ts, P: ps, kind, note: note || '' };
+  if (id === IX) activate();
+}
+function loadDemo(id){ const c = INDICES[id]; setData(id, c.demo.map(r => parseDate(r[0])), c.demo.map(r => r[1]), 'demo'); }
+function initLocal(id){
+  const sv = store.get('ix.data.' + id) || (id === 'dax' ? store.get('dax.data.v1') : null);
+  if (sv && Array.isArray(sv.T) && sv.T.length > 1 && sv.T.length === sv.P.length) setData(id, sv.T, sv.P, 'csv', sv.note); else loadDemo(id);
+}
+async function fetchRepo(id){
+  try {
+    const r = await fetch(INDICES[id].file, { cache: 'no-cache' });
+    if (r.ok) { const p = parseCsv(await r.text()); if (!p.error) setData(id, p.T, p.P, 'repo', INDICES[id].file); }
+  } catch (e) {}
+}
+function setIndex(id){ if (id === IX || !INDICES[id]) return; IX = id; store.set('ix.active', id); activate(); }
 function importText(text, label){
   const r = parseCsv(text); const msg = $('importMsg');
   if (r.error) { msg.className = 'msg err'; msg.textContent = r.error; return; }
-  if (srcKind !== 'repo') store.set('dax.data.v1', { T: r.T, P: r.P, note: label || '' });
-  msg.className = 'msg'; msg.textContent = nf0.format(r.T.length) + ' Datenpunkte übernommen.';
-  setData(r.T, r.P, 'csv', label);
+  if (D[IX].kind !== 'repo') store.set('ix.data.' + IX, { T: r.T, P: r.P, note: label || '' });
+  msg.className = 'msg'; msg.textContent = nf0.format(r.T.length) + ' Datenpunkte für ' + INDICES[IX].name + ' übernommen.';
+  setData(IX, r.T, r.P, 'csv', label);
 }
 
 /* ---------- Startpunkt und Ansicht ---------- */
@@ -382,7 +423,7 @@ function pointAt(x, y){
   if (O.snap) { const i = nearestIdx(t); if (Math.abs(X(T[i]) - x) < 18 && Math.abs(Y(P[i]) - y) < 24) return { t: T[i], p: P[i] }; }
   return { t, p };
 }
-function saveDrawings(){ store.set('dax.draw.v1', S.drawings); updateButtons(); }
+function saveDrawings(){ store.set('ix.draw.' + IX, S.drawings); updateButtons(); }
 
 /* ---------- Zeichnen (Canvas) ---------- */
 const cv = $('cv'), ctx = cv.getContext('2d');
@@ -633,6 +674,11 @@ window.addEventListener('keydown', e => {
 
 /* ---------- Oberfläche ---------- */
 function buildUi(){
+  const ib = $('indices');
+  Object.entries(INDICES).forEach(([id, c]) => {
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'tool'; b.dataset.ix = id; b.textContent = c.name;
+    b.setAttribute('aria-pressed', String(id === IX)); b.addEventListener('click', () => setIndex(id)); ib.appendChild(b);
+  });
   const tb = $('tools');
   TOOLS.forEach((t, i) => {
     const b = document.createElement('button'); b.type = 'button'; b.className = 'tool'; b.dataset.tool = t.id; b.title = t.label;
@@ -692,7 +738,7 @@ $('btnClear').addEventListener('click', e => {
   if (!armed) { e.target.textContent = 'Wirklich alle entfernen?'; armed = setTimeout(() => { armed = 0; e.target.textContent = 'Alle entfernen'; }, 3000); return; }
   clearTimeout(armed); armed = 0; e.target.textContent = 'Alle entfernen'; S.drawings = []; S.sel = -1; saveDrawings(); schedule();
 });
-$('btnDemo').addEventListener('click', () => { try { localStorage.removeItem('dax.data.v1'); } catch (e) {} $('importMsg').textContent = ''; loadDemo(); });
+$('btnDemo').addEventListener('click', () => { try { localStorage.removeItem('ix.data.' + IX); if (IX === 'dax') localStorage.removeItem('dax.data.v1'); } catch (e) {} $('importMsg').textContent = ''; loadDemo(IX); });
 $('btnPaste').addEventListener('click', () => importText($('paste').value, 'eingefügter Text'));
 function readFile(f){ const r = new FileReader(); r.onload = () => importText(String(r.result), f.name); r.onerror = () => { $('importMsg').className = 'msg err'; $('importMsg').textContent = 'Die Datei konnte nicht gelesen werden.'; }; r.readAsText(f); }
 $('file').addEventListener('change', e => { if (e.target.files[0]) readFile(e.target.files[0]); e.target.value = ''; });
@@ -702,16 +748,10 @@ matchMedia('(prefers-color-scheme: dark)').addEventListener('change', schedule);
 new MutationObserver(schedule).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
 
 buildUi(); restoreOpts();
-S.drawings = (store.get('dax.draw.v1') || []).filter(d => d && Array.isArray(d.pts) && d.pts.every(p => isFinite(p.t) && p.p > 0));
+{ const a = store.get('ix.active'); if (typeof a === 'string' && INDICES[a]) IX = a; }
+Object.keys(INDICES).forEach(initLocal);
 updateButtons(); updateHint(); resize();
-(async () => {
-  try {
-    const r = await fetch('data/dax.csv', { cache: 'no-cache' });
-    if (r.ok) { const p = parseCsv(await r.text()); if (!p.error) { setData(p.T, p.P, 'repo', 'data/dax.csv'); return; } }
-  } catch (e) {}
-  const saved = store.get('dax.data.v1');
-  if (saved && Array.isArray(saved.T) && saved.T.length > 1 && saved.T.length === saved.P.length) setData(saved.T, saved.P, 'csv', saved.note); else loadDemo();
-})();
+Object.keys(INDICES).forEach(fetchRepo);
 })();
 </script>
 </body>
