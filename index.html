@@ -80,6 +80,28 @@ details a{color:var(--accent)}
 .msg{font-size:13px;min-height:18px}
 .msg.err{color:var(--neg)}
 @media (max-width:560px){h1{font-size:22px}.tool span{display:none}.sep{display:none}}
+#bbBox{height:clamp(420px,68vh,740px)}
+.bbempty{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;padding:24px;text-align:center;color:var(--muted)}
+.bbempty p{margin:0;max-width:56ch}
+.bbctl{gap:10px 18px}
+.opt{display:inline-flex;align-items:center;gap:7px;cursor:pointer;font-size:13px;min-height:34px}
+.h2s{font-family:var(--font-head);font-weight:600;font-size:13px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin:0}
+.tablecard{padding:14px 16px}
+.tablehead{justify-content:space-between;margin-bottom:10px}
+.tscroll{position:relative;overflow:auto;max-height:380px;border:1px solid var(--border);border-radius:8px}
+table.ph{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums;font-size:13px}
+table.ph th{position:sticky;top:0;z-index:1;background:var(--panel);text-align:left;font-weight:500;color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.06em;padding:8px 12px;border-bottom:1px solid var(--border);white-space:nowrap}
+table.ph th[aria-sort=ascending] .thb::after{content:" \2191"}
+table.ph th[aria-sort=descending] .thb::after{content:" \2193"}
+.thb{font:inherit;color:inherit;text-transform:inherit;letter-spacing:inherit;background:none;border:0;padding:0;cursor:pointer}
+table.ph td{padding:7px 12px;border-bottom:1px solid var(--grid);white-space:nowrap}
+table.ph tr.prow{cursor:pointer}
+table.ph tr.prow:hover td{background:var(--bg)}
+table.ph tr.sel td{background:var(--grid)}
+.pill.bull{color:var(--pos);font-weight:600}
+.pill.bear{color:var(--neg);font-weight:600}
+.chip[aria-pressed=true]{background:var(--accent);color:var(--on-accent);border-color:var(--accent)}
+.note{margin:10px 0 0;color:var(--muted);font-size:12px;max-width:80ch}
 </style>
 </head>
 <body>
@@ -88,25 +110,27 @@ details a{color:var(--accent)}
   <header class="top">
     <div>
       <h1>Index Log-Chart</h1>
-      <p class="sub"><span id="ixName">DAX</span>-Tagesschlusskurse, logarithmische Skala, Datenpunkte mit geraden Linien verbunden <span class="pill" id="srcPill"></span></p>
+      <p class="sub"><span id="subTxt"></span> <span class="pill" id="srcPill"></span></p>
     </div>
-    <label class="field" for="start"><span>Startpunkt</span>
+    <label class="field" for="start" data-mode="main"><span>Startpunkt</span>
       <input type="date" id="start" value="2008-12-31">
     </label>
   </header>
 
+  <div class="row" role="group" aria-label="Modus" id="modes"></div>
+
   <div class="row" role="group" aria-label="Index" id="indices"></div>
 
-  <div class="row" role="group" aria-label="Schnellauswahl Startpunkt" id="presets"></div>
+  <div class="row" role="group" aria-label="Schnellauswahl Startpunkt" id="presets" data-mode="main"></div>
 
-  <div class="row" role="toolbar" aria-label="Zeichenwerkzeuge" id="tools"></div>
+  <div class="row" role="toolbar" aria-label="Zeichenwerkzeuge" id="tools" data-mode="main"></div>
 
-  <div class="card chart" id="chartBox">
+  <div class="card chart" id="chartBox" data-mode="main">
     <canvas id="cv" role="img" aria-label="DAX-Schlusskurse, logarithmische Skala"></canvas>
   </div>
-  <p class="hint" id="hint"></p>
+  <p class="hint" id="hint" data-mode="main"></p>
 
-  <section class="card panel" aria-label="Trendanalyse">
+  <section class="card panel" aria-label="Trendanalyse" data-mode="main">
     <div>
       <h2>Trend und Indikatoren</h2>
       <div class="ctl"><label class="chk"><input type="checkbox" id="regOn"><span class="dot" style="background:var(--reg)"></span>Log-Regression</label>
@@ -133,7 +157,46 @@ details a{color:var(--accent)}
     </div>
   </section>
 
-  <dl class="card stats" id="stats" aria-label="Kennzahlen ab Startpunkt"></dl>
+  <dl class="card stats" id="stats" aria-label="Kennzahlen ab Startpunkt" data-mode="main"></dl>
+
+  <div class="row" role="group" aria-label="Ansicht" id="bbViews" data-mode="bb" hidden></div>
+
+  <div class="row bbctl" id="bbCtl" data-mode="bb" hidden>
+    <label class="field" for="bbStart"><span>Ab</span><input type="date" id="bbStart"></label>
+    <div class="row" id="bbPresets" role="group" aria-label="Zeitraum"></div>
+    <label class="opt"><input type="checkbox" id="bbLog" checked>Logarithmische Skala</label>
+    <label class="opt" data-v="phases"><input type="checkbox" id="bbBand" checked>±15 %-Band</label>
+    <label class="opt"><input type="checkbox" id="bbEvents" checked>Ereignisse</label>
+    <label class="field" for="bbThr" data-v="dev"><span>Zone unter (%)</span><input type="number" id="bbThr" value="-10" min="-60" max="-1" step="1"></label>
+  </div>
+
+  <div class="card chart" id="bbBox" data-mode="bb" hidden>
+    <canvas id="cvb" role="img" aria-label="Bull- und Bear-Phasen"></canvas>
+    <div class="bbempty" id="bbEmpty" hidden><p id="bbEmptyTxt"></p></div>
+  </div>
+  <p class="hint" id="bbHint" data-mode="bb" hidden></p>
+
+  <dl class="card stats" id="bbStats" data-mode="bb" hidden aria-label="Kennzahlen der Phasen im sichtbaren Zeitraum"></dl>
+
+  <section class="card tablecard" id="bbTable" data-mode="bb" hidden>
+    <div class="row tablehead">
+      <h2 class="h2s">Alle Phasen</h2>
+      <div class="row" id="bbFilter" role="group" aria-label="Filter"></div>
+    </div>
+    <div class="tscroll" id="tscroll">
+      <table class="ph" id="phTable">
+        <thead><tr>
+          <th>Typ</th>
+          <th data-sk="start" aria-sort="none"><button class="thb" data-k="start" type="button">Start</button></th>
+          <th>Ende</th>
+          <th data-sk="months" aria-sort="none"><button class="thb" data-k="months" type="button">Monate</button></th>
+          <th data-sk="ret" aria-sort="none"><button class="thb" data-k="ret" type="button">Rendite</button></th>
+        </tr></thead>
+        <tbody id="phBody"></tbody>
+      </table>
+    </div>
+    <p class="note">Bull: Monatsschluss über dem einfachen 18-Monats-Durchschnitt, Bear: darunter. Die Rendite einer Phase ist die Kursveränderung vom Monatsschluss vor Phasenbeginn bis zum Phasenende, ohne Dividenden. Mittelwerte zählen nur abgeschlossene Phasen. Die laufende Phase und der laufende Monat sind vorläufig.</p>
+  </section>
 
   <details class="card" id="dataBox">
     <summary>Daten und Import</summary>
@@ -258,7 +321,7 @@ function activate(){
   T = d.T; P = d.P; srcKind = d.kind; srcNote = d.note || '';
   S.drag = null; S.pending = []; S.hover = null; S.ind = null; S.sel = -1;
   S.drawings = loadDrawings(IX);
-  $('ixName').textContent = c.name;
+  updateSub();
   cv.setAttribute('aria-label', c.name + '-Schlusskurse, logarithmische Skala');
   document.querySelectorAll('[data-ix]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.ix === IX)));
   const pill = $('srcPill');
@@ -270,7 +333,7 @@ function activate(){
     : srcKind === 'repo'
       ? 'Geladen aus ' + srcNote + ': ' + span + '. Eine hier geladene CSV-Datei gilt nur bis zum nächsten Neuladen.'
       : 'Geladen: ' + span + (srcNote ? ' (' + srcNote + ')' : '') + '. Gespeichert nur in diesem Browser.';
-  updateLinks(); updateButtons(); applyStart();
+  updateLinks(); updateButtons(); applyStart(); bbRebuild();
 }
 function setData(id, ts, ps, kind, note){
   D[id] = { T: ts, P: ps, kind, note: note || '' };
@@ -426,7 +489,9 @@ function pointAt(x, y){
 function saveDrawings(){ store.set('ix.draw.' + IX, S.drawings); updateButtons(); }
 
 /* ---------- Zeichnen (Canvas) ---------- */
-const cv = $('cv'), ctx = cv.getContext('2d');
+const cv = $('cv'), cvb = $('cvb');
+let ctx = cv.getContext('2d');
+const ctxM = ctx, ctxB = cvb.getContext('2d');
 const FONT = '500 11.5px Inter, system-ui, sans-serif';
 let css, raf = 0;
 const col = n => css.getPropertyValue(n).trim();
@@ -444,17 +509,17 @@ function yTicks(lo, hi){
   }
   return out;
 }
-function xTicks(){
-  const span = (S.v1 - S.v0) / DAY, out = [];
+function xTicks(v0 = S.v0, v1 = S.v1){
+  const span = (v1 - v0) / DAY, out = [];
   if (span <= 100) {
     const steps = [1, 2, 5, 7, 14, 30], st = steps.find(s => s >= span / 7) || 30;
-    for (let d = Math.ceil(S.v0 / DAY / st) * st; d * DAY <= S.v1; d += st) { const dt = new Date(d * DAY); out.push({ t: d * DAY, label: dt.getUTCDate() + '. ' + MON[dt.getUTCMonth()], major: dt.getUTCDate() === 1 }); }
+    for (let d = Math.ceil(v0 / DAY / st) * st; d * DAY <= v1; d += st) { const dt = new Date(d * DAY); out.push({ t: d * DAY, label: dt.getUTCDate() + '. ' + MON[dt.getUTCMonth()], major: dt.getUTCDate() === 1 }); }
   } else {
     const steps = [1, 2, 3, 6, 12, 24, 60, 120], st = steps.find(s => s >= span / 30.44 / 10) || 120;
-    const d0 = new Date(S.v0); let k = Math.ceil((d0.getUTCFullYear() * 12 + d0.getUTCMonth()) / st) * st;
+    const d0 = new Date(v0); let k = Math.ceil((d0.getUTCFullYear() * 12 + d0.getUTCMonth()) / st) * st;
     for (let n = 0; n < 400; n++, k += st) {
       const yy = Math.floor(k / 12), mm = k % 12, t = Date.UTC(yy, mm, 1);
-      if (t > S.v1) break; if (t < S.v0) continue;
+      if (t > v1) break; if (t < v0) continue;
       out.push({ t, label: st >= 12 ? String(yy) : MON[mm] + ' ' + String(yy).slice(2), major: mm === 0 });
     }
   }
@@ -521,6 +586,7 @@ function drawOne(d, preview){
 }
 function draw(){
   css = getComputedStyle(document.documentElement);
+  ctx = ctxM;
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, W, H);
   ctx.fillStyle = col('--panel'); ctx.fillRect(0, 0, W, H);
   if (!T.length) return;
@@ -666,14 +732,488 @@ cv.addEventListener('pointercancel', endPtr);
 cv.addEventListener('pointerleave', e => { if (e.pointerType === 'mouse' && !S.drag) { S.hover = null; schedule(); } });
 cv.addEventListener('wheel', e => { e.preventDefault(); zoomAt(local(e).x, Math.exp(e.deltaY * (e.ctrlKey ? .01 : .0015))); }, { passive: false });
 window.addEventListener('keydown', e => {
+  if (MODE !== 'main') return;
   const tg = e.target.tagName; if (tg === 'INPUT' || tg === 'TEXTAREA' || tg === 'SELECT') return;
   if (e.key === 'Escape') { if (S.pending.length || S.tool !== 'cursor') setTool('cursor'); else { S.sel = -1; updateButtons(); schedule(); } }
   else if ((e.key === 'Delete' || e.key === 'Backspace') && S.sel >= 0) { e.preventDefault(); removeSel(); }
   else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); $('btnUndo').click(); }
 });
 
+/* ---------- Bull & Bear ---------- */
+//#bbcalc-begin
+const BB_N = 18;
+function monthlyOf(T, P){
+  const mt = [], mp = [], keys = [];
+  for (let i = 0; i < T.length; i++) {
+    const d = new Date(T[i]), k = d.getUTCFullYear() * 12 + d.getUTCMonth();
+    if (keys.length && keys[keys.length - 1] === k) { mt[mt.length - 1] = T[i]; mp[mp.length - 1] = P[i]; }
+    else { keys.push(k); mt.push(T[i]); mp.push(P[i]); }
+  }
+  const span = keys.length ? keys[keys.length - 1] - keys[0] + 1 : 0;
+  return { mt, mp, keys, span, gaps: span - keys.length };
+}
+function bbCompute(mt, mp, n){
+  n = n || BB_N;
+  const len = mp.length, ma = new Array(len).fill(NaN), dev = ma.slice(), st = new Array(len).fill(0);
+  let sum = 0;
+  for (let i = 0; i < len; i++) {
+    sum += mp[i]; if (i >= n) sum -= mp[i - n];
+    if (i >= n - 1) { ma[i] = sum / n; dev[i] = mp[i] / ma[i] - 1; st[i] = mp[i] >= ma[i] ? 1 : -1; }
+  }
+  const phases = [];
+  for (let i = n - 1; i < len; i++) {
+    const last = phases[phases.length - 1];
+    if (last && last.state === st[i]) last.e = i; else phases.push({ state: st[i], s: i, e: i });
+  }
+  phases.forEach((ph, k) => {
+    ph.k = k; ph.base = Math.max(0, ph.s - 1); ph.months = ph.e - ph.s + 1;
+    ph.ret = mp[ph.e] / mp[ph.base] - 1; ph.open = ph.e === len - 1;
+  });
+  return { ma, dev, st, phases };
+}
+//#bbcalc-end
+
+const EVENTS = [['1987-10-19', 'Black Monday'], ['2000-03-10', 'Dotcom-Blase 2000'], ['2008-09-15', 'Lehman-Pleite'], ['2020-03-16', 'Corona-Crash']].map(e => [parseDate(e[0]), e[1]]);
+let MODE = 'main';
+const BB = { view: 'phases', log: true, band: true, events: true, thr: -10, filter: 'all', sort: { k: 'start', dir: -1 },
+  sel: -1, hover: null, drag: null, win: null, touched: false, ok: false, d: null, info: null, L: null, statsKey: '' };
+let bW = 300, bH = 400, bdpr = 1, braf = 0;
+const fmtMon = ms => { const d = new Date(ms); return MON[d.getUTCMonth()] + ' ' + d.getUTCFullYear(); };
+const fmtP0 = v => (v >= 0 ? '+' : '\u2212') + nf0.format(Math.abs(v * 100)) + ' %';
+const col2 = s => col(s > 0 ? '--pos' : '--neg');
+const MIN_SPAN = 24 * 30 * DAY;
+function bbSchedule(){ if (!braf) braf = requestAnimationFrame(() => { braf = 0; bbDraw(); }); }
+
+/* ----- Modus und Oberfläche ----- */
+function updateSub(){
+  const c = INDICES[IX];
+  $('subTxt').textContent = MODE === 'bb'
+    ? c.name + ': Aufwärts- und Abwärtsphasen relativ zum 18-Monats-Durchschnitt der Monatsschlusskurse'
+    : c.name + '-Tagesschlusskurse, logarithmische Skala, Datenpunkte mit geraden Linien verbunden';
+}
+function setMode(m){
+  MODE = m; store.set('ix.mode', m);
+  document.querySelectorAll('[data-mode]').forEach(el => { el.hidden = el.dataset.mode !== m; });
+  document.querySelectorAll('[data-md]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.md === m)));
+  updateSub();
+  if (m === 'bb') { bbResize(); bbRender(); } else { resize(); schedule(); }
+}
+function buildModeUi(){
+  const mb = $('modes');
+  [['main', 'Trend & Zeichnen'], ['bb', 'Bull & Bear']].forEach(([id, label]) => {
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'tool'; b.dataset.md = id; b.textContent = label;
+    b.setAttribute('aria-pressed', String(id === MODE)); b.addEventListener('click', () => setMode(id)); mb.appendChild(b);
+  });
+}
+function buildBbUi(){
+  const vb = $('bbViews');
+  [['phases', 'Phasen'], ['dev', 'Abweichung vom Schnitt'], ['ret', 'Phasenrenditen']].forEach(([id, label]) => {
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'tool'; b.dataset.bv = id; b.textContent = label;
+    b.setAttribute('aria-pressed', String(id === BB.view)); b.addEventListener('click', () => bbSetView(id)); vb.appendChild(b);
+  });
+  const pr = $('bbPresets');
+  [['Alle Daten', null], ['ab 1990', 1990], ['ab 2000', 2000], ['ab 2008', 2008]].forEach(([label, y]) => {
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'chip'; b.textContent = label;
+    b.addEventListener('click', () => bbSetStart(y === null ? (BB.d ? BB.d.mt[0] : 0) : Date.UTC(y, 0, 1))); pr.appendChild(b);
+  });
+  const fl = $('bbFilter');
+  [['all', 'Alle'], ['1', 'Bull'], ['-1', 'Bear']].forEach(([id, label]) => {
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'chip'; b.dataset.bf = id; b.textContent = label;
+    b.setAttribute('aria-pressed', String(id === BB.filter));
+    b.addEventListener('click', () => { BB.filter = id; fl.querySelectorAll('[data-bf]').forEach(x => x.setAttribute('aria-pressed', String(x.dataset.bf === id))); bbBuildTable(); }); fl.appendChild(b);
+  });
+  document.querySelectorAll('#phTable .thb').forEach(b => b.addEventListener('click', () => {
+    const k = b.dataset.k; BB.sort = BB.sort.k === k ? { k, dir: -BB.sort.dir } : { k, dir: k === 'start' ? -1 : -1 }; bbBuildTable();
+  }));
+  ['bbLog', 'bbBand', 'bbEvents', 'bbThr'].forEach(id => $(id).addEventListener('input', bbReadOpts));
+  $('bbStart').addEventListener('change', e => { const v = parseDate(e.target.value); if (!isNaN(v)) bbSetStart(v); });
+}
+function bbRestore(){
+  const s = store.get('ix.bb.v1');
+  if (s) {
+    if (['phases', 'dev', 'ret'].includes(s.view)) BB.view = s.view;
+    ['log', 'band', 'events'].forEach(k => { if (typeof s[k] === 'boolean') BB[k] = s[k]; });
+    if (isFinite(s.thr)) BB.thr = Math.min(-1, Math.max(-60, s.thr));
+  }
+  $('bbLog').checked = BB.log; $('bbBand').checked = BB.band; $('bbEvents').checked = BB.events; $('bbThr').value = BB.thr;
+  bbSyncCtl();
+}
+function bbReadOpts(){
+  BB.log = $('bbLog').checked; BB.band = $('bbBand').checked; BB.events = $('bbEvents').checked;
+  BB.thr = Math.min(-1, Math.max(-60, +$('bbThr').value || -10));
+  store.set('ix.bb.v1', { view: BB.view, log: BB.log, band: BB.band, events: BB.events, thr: BB.thr }); bbSchedule();
+}
+function bbSyncCtl(){
+  document.querySelectorAll('[data-v]').forEach(el => { el.hidden = !el.dataset.v.split(' ').includes(BB.view); });
+  document.querySelectorAll('[data-bv]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.bv === BB.view)));
+  $('bbBox').setAttribute('aria-label', { phases: 'Bull- und Bear-Phasen', dev: 'Abweichung vom 18-Monats-Durchschnitt', ret: 'Renditen der Phasen' }[BB.view]);
+}
+function bbSetView(v){
+  BB.view = v; if (!BB.touched) BB.win = null; bbSyncCtl(); bbReadOpts(); bbHint(); bbSchedule();
+}
+function bbSetStart(ms){
+  if (!BB.ok) return;
+  const mt = BB.d.mt, t0 = mt[0], t1 = mt[mt.length - 1], a = Math.min(Math.max(ms, t0), t1 - MIN_SPAN);
+  BB.win = { v0: a, v1: t1 + (t1 - a) * 0.03 }; BB.touched = true; BB.statsKey = ''; bbSchedule();
+}
+function bbDefaultWin(view){
+  const mt = BB.d.mt, t0 = mt[0], t1 = mt[mt.length - 1];
+  const a = view === 'ret' ? t0 : Math.max(t0, Date.UTC(1990, 0, 1)), span = t1 - a;
+  return { v0: a, v1: t1 + span * 0.03 };
+}
+function bbWin(){ if (!BB.win) BB.win = bbDefaultWin(BB.view); return BB.win; }
+function bbClamp(w){
+  const mt = BB.d.mt, f0 = mt[0], f1 = mt[mt.length - 1], fs = f1 - f0;
+  const span = Math.min(Math.max(w.v1 - w.v0, MIN_SPAN), fs * 1.15);
+  const lo = f0 - fs * 0.03, hi = f1 + fs * 0.08 - span;
+  w.v0 = Math.min(Math.max(w.v0, lo), Math.max(lo, hi)); w.v1 = w.v0 + span;
+}
+function bbNearest(t){
+  const mt = BB.d.mt; let i = lowerBound(mt, t); if (i >= mt.length) i = mt.length - 1;
+  if (i > 0 && Math.abs(mt[i - 1] - t) < Math.abs(mt[i] - t)) i--; return i;
+}
+
+/* ----- Daten ----- */
+function bbRebuild(){
+  const m = monthlyOf(T, P);
+  BB.sel = -1; BB.win = null; BB.touched = false; BB.hover = null; BB.statsKey = ''; BB.info = m;
+  BB.ok = m.mt.length >= 36 && m.gaps <= Math.max(2, m.span * 0.08);
+  if (BB.ok) {
+    const c = bbCompute(m.mt, m.mp), n = m.mt.length, last = new Date(m.mt[n - 1]);
+    const phIdx = new Array(n).fill(-1); c.phases.forEach(ph => { for (let i = ph.s; i <= ph.e; i++) phIdx[i] = ph.k; });
+    BB.d = Object.assign({}, m, c, { phIdx, prov: m.mt[n - 1] < Date.UTC(last.getUTCFullYear(), last.getUTCMonth() + 1, 0) - 3 * DAY });
+  } else BB.d = null;
+  if (MODE === 'bb') bbRender();
+}
+function bbRender(){
+  const ok = BB.ok;
+  $('bbEmpty').hidden = ok; $('bbStats').hidden = !ok; $('bbTable').hidden = !ok;
+  $('bbStart').disabled = !ok;
+  if (!ok) {
+    const m = BB.info;
+    $('bbEmptyTxt').textContent = 'Für Bull & Bear braucht die App Kurse über mehrere Jahre mit mindestens einem Datenpunkt pro Monat. Für ' + INDICES[IX].name + ' liegen ' + nf0.format(m.mt.length) + ' Monate mit Daten vor' + (srcKind === 'demo' ? ' (nur Beispieldaten)' : '') + '. Lade unter „Daten und Import“ eine CSV-Datei mit Tagesschlusskursen oder beziehe die Daten über den GitHub-Workflow.';
+    bbHint(); bbSchedule(); return;
+  }
+  BB.statsKey = ''; bbSyncCtl(); bbBuildTable(); bbHint(); bbSchedule();
+}
+function bbCell(k, v, sub, c){ return '<div><dt>' + k + '</dt><dd' + (c ? ' class="' + c + '"' : '') + '>' + v + (sub ? '<small>' + sub + '</small>' : '') + '</dd></div>'; }
+function bbUpdateStats(){
+  const d = BB.d, w = bbWin(), key = Math.floor(w.v0 / (30 * DAY)) + '_' + Math.floor(w.v1 / (30 * DAY));
+  if (key === BB.statsKey) return; BB.statsKey = key;
+  const phs = d.phases.filter(p => d.mt[p.s] >= w.v0 && d.mt[p.s] <= w.v1 && !p.open);
+  const agg = s => {
+    const a = phs.filter(p => p.state === s), nn = a.length;
+    return { n: nn, dur: nn ? a.reduce((x, p) => x + p.months, 0) / nn : NaN, ret: nn ? a.reduce((x, p) => x + p.ret, 0) / nn : NaN,
+      longest: a.reduce((b, p) => (!b || p.months > b.months ? p : b), null) };
+  };
+  const bu = agg(1), be = agg(-1);
+  const rng = p => fmtMon(d.mt[p.s]) + ' bis ' + fmtMon(d.mt[p.e]) + ', ' + fmtP0(p.ret);
+  const avg = a => a.n ? '\u00d8 ' + nf0.format(Math.round(a.dur)) + ' Monate \u00b7 \u00d8 ' + fmtP0(a.ret) : 'keine abgeschlossene Phase';
+  let up = 0, tot = 0;
+  for (let i = 0; i < d.mt.length; i++) if (d.st[i] !== 0 && d.mt[i] >= w.v0 && d.mt[i] <= w.v1) { tot++; if (d.st[i] > 0) up++; }
+  const cur = d.phases[d.phases.length - 1];
+  $('bbStats').innerHTML =
+    bbCell('Bull-Phasen', String(bu.n), avg(bu), 'pos') + bbCell('Bear-Phasen', String(be.n), avg(be), 'neg') +
+    bbCell('Längste Bull-Phase', bu.longest ? bu.longest.months + ' Monate' : '\u2013', bu.longest ? rng(bu.longest) : '') +
+    bbCell('Längste Bear-Phase', be.longest ? be.longest.months + ' Monate' : '\u2013', be.longest ? rng(be.longest) : '') +
+    bbCell('Zeit über dem Schnitt', tot ? nf0.format(Math.round(up / tot * 100)) + ' %' : '\u2013', tot ? up + ' von ' + tot + ' Monaten' : '') +
+    bbCell('Aktuelle Phase', (cur.state > 0 ? 'Bull' : 'Bear'), 'seit ' + fmtMon(d.mt[cur.s]) + ' \u00b7 ' + cur.months + ' Monate \u00b7 ' + fmtP0(cur.ret) + (d.prov ? ' (vorläufig)' : ''), cur.state > 0 ? 'pos' : 'neg');
+}
+function bbBuildTable(){
+  const body = $('phBody'); body.textContent = ''; if (!BB.ok) return;
+  const d = BB.d, k = BB.sort.k, dir = BB.sort.dir;
+  const rows = d.phases.filter(p => BB.filter === 'all' || String(p.state) === BB.filter)
+    .sort((a, b) => (k === 'start' ? a.s - b.s : k === 'months' ? a.months - b.months : a.ret - b.ret) * dir);
+  document.querySelectorAll('#phTable th[data-sk]').forEach(th => th.setAttribute('aria-sort', th.dataset.sk === k ? (dir > 0 ? 'ascending' : 'descending') : 'none'));
+  rows.forEach(p => {
+    const tr = document.createElement('tr'); tr.className = 'prow' + (p.k === BB.sel ? ' sel' : ''); tr.dataset.k = p.k; tr.tabIndex = 0;
+    const add = (txt, cls) => { const td = document.createElement('td'); td.textContent = txt; if (cls) td.className = cls; tr.appendChild(td); return td; };
+    const t0 = add(''); const pill = document.createElement('span'); pill.className = 'pill ' + (p.state > 0 ? 'bull' : 'bear'); pill.textContent = p.state > 0 ? 'Bull' : 'Bear'; t0.appendChild(pill);
+    add(fmtMon(d.mt[p.s])); add(p.open ? 'laufend' : fmtMon(d.mt[p.e])); add(String(p.months)); add(fmtP0(p.ret), p.ret >= 0 ? 'pos' : 'neg');
+    const act = () => bbSelect(p.k === BB.sel ? -1 : p.k, true);
+    tr.addEventListener('click', act); tr.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); act(); } });
+    body.appendChild(tr);
+  });
+}
+function bbSyncTable(){
+  const sc = $('tscroll');
+  document.querySelectorAll('#phBody tr').forEach(tr => {
+    const on = +tr.dataset.k === BB.sel; tr.classList.toggle('sel', on);
+    if (on && (tr.offsetTop < sc.scrollTop + 30 || tr.offsetTop + tr.offsetHeight > sc.scrollTop + sc.clientHeight)) sc.scrollTop = Math.max(0, tr.offsetTop - sc.clientHeight / 2);
+  });
+}
+function bbSelect(k, pan){
+  if (!BB.ok) return; BB.sel = k;
+  if (k >= 0 && pan) {
+    const d = BB.d, p = d.phases[k], w = bbWin(), a = d.mt[p.base], b = d.mt[p.e];
+    if (a < w.v0 || b > w.v1) { const span = Math.max(w.v1 - w.v0, (b - a) * 1.6), c = (a + b) / 2; w.v0 = c - span / 2; w.v1 = c + span / 2; BB.touched = true; }
+  }
+  bbSyncTable(); bbHint(); bbSchedule();
+}
+function bbHint(){
+  const base = { phases: 'Grün: Monatsschluss über dem 18-Monats-Durchschnitt, rot: darunter. Punkte markieren den Wechsel, unten stehen die Dauern in Monaten.',
+    dev: 'Unten: Abstand des Monatsschlusses vom 18-Monats-Durchschnitt. Gestrichelt ±3 %, grau die Zone unter der gewählten Schwelle.',
+    ret: 'Unten: kumulierte Rendite jeder Phase ab ihrem Beginn, beschriftet mit Rendite und Dauer.' }[BB.view] + ' Ziehen verschiebt, Mausrad zoomt, Klick wählt eine Phase.';
+  let sel = '';
+  if (BB.ok && BB.sel >= 0) { const d = BB.d, p = d.phases[BB.sel]; sel = (p.state > 0 ? 'Bull' : 'Bear') + '-Phase ' + fmtMon(d.mt[p.s]) + (p.open ? ' bis heute (laufend)' : ' bis ' + fmtMon(d.mt[p.e])) + ': ' + p.months + ' Monate, ' + fmtP0(p.ret) + '.  '; }
+  $('bbHint').textContent = BB.ok ? sel + base : '';
+}
+function bbResize(){
+  const box = $('bbBox'), w = box.clientWidth, h = box.clientHeight; if (!w || !h) return;
+  bW = w; bH = h; bdpr = window.devicePixelRatio || 1; cvb.width = Math.round(w * bdpr); cvb.height = Math.round(h * bdpr); bbSchedule();
+}
+
+/* ----- Zeichnen ----- */
+function linTicks(lo, hi, target){
+  const raw = (hi - lo) / (target || 6); if (!(raw > 0)) return [];
+  const mag = Math.pow(10, Math.floor(Math.log10(raw))), f = raw / mag, step = (f < 1.5 ? 1 : f < 3.5 ? 2 : f < 7.5 ? 5 : 10) * mag, out = [];
+  for (let v = Math.ceil(lo / step - 1e-9) * step; v <= hi + 1e-9; v += step) out.push(Math.abs(v) < step * 1e-9 ? 0 : v);
+  return out;
+}
+function halo(txt, x, y, color, align, base){
+  ctx.font = FONT; ctx.textAlign = align || 'center'; ctx.textBaseline = base || 'middle';
+  ctx.lineWidth = 3; ctx.lineJoin = 'round'; ctx.strokeStyle = col('--panel'); ctx.strokeText(txt, x, y);
+  ctx.fillStyle = color; ctx.fillText(txt, x, y);
+}
+function bbTip(lines, x, y){
+  const L = BB.L; ctx.font = FONT;
+  const w = Math.max(...lines.map(l => ctx.measureText(l[0]).width)) + 18, h = lines.length * 17 + 10;
+  let tx = x + 14, ty = y - h - 12; if (tx + w > L.pr) tx = x - w - 14; if (tx < L.pl) tx = L.pl + 4; if (ty < L.top) ty = y + 14; if (ty + h > L.axisY) ty = L.axisY - h - 4;
+  ctx.fillStyle = col('--panel'); ctx.strokeStyle = col('--border'); ctx.lineWidth = 1; rrect(tx, ty, w, h, 6); ctx.fill(); ctx.stroke();
+  ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; lines.forEach((l, k) => { ctx.fillStyle = l[1]; ctx.fillText(l[0], tx + 9, ty + 14 + k * 17); });
+}
+function bbDraw(){
+  css = getComputedStyle(document.documentElement);
+  ctx = ctxB;
+  try { bbDrawInner(); } finally { ctx = ctxM; }
+}
+function bbDrawInner(){
+  ctx.setTransform(bdpr, 0, 0, bdpr, 0, 0); ctx.clearRect(0, 0, bW, bH);
+  ctx.fillStyle = col('--panel'); ctx.fillRect(0, 0, bW, bH);
+  if (!BB.ok || !BB.d) return;
+  const d = BB.d, w = bbWin(); bbClamp(w);
+  const mt = d.mt, mp = d.mp, ma = d.ma, dev = d.dev, st = d.st, phases = d.phases, n = mt.length, view = BB.view;
+  const pl = 8, pr = bW - (bW < 520 ? 54 : 64), top = 10, axisY = bH - 26;
+  const X2 = t => pl + (t - w.v0) / (w.v1 - w.v0) * (pr - pl);
+  const tX2 = x => w.v0 + (x - pl) / (pr - pl) * (w.v1 - w.v0);
+  let panels, strip = null;
+  if (view === 'phases') { const sh = 64; panels = [{ id: 'price', t: top, b: axisY - sh - 6 }]; strip = { t: axisY - sh, b: axisY }; }
+  else { const h1 = Math.round((axisY - top) * (view === 'dev' ? .58 : .5)); panels = [{ id: 'price', t: top, b: top + h1 - 8 }, { id: view, t: top + h1 + 8, b: axisY }]; }
+  let lo = Math.max(0, lowerBound(mt, w.v0) - 1), hi = Math.min(n - 1, lowerBound(mt, w.v1)); if (hi < lo) hi = lo;
+  const pp = panels[0], useBand = view === 'phases' && BB.band;
+  // Skalen
+  pp.f = BB.log ? Math.log : (x => x);
+  {
+    let mn = Infinity, mx = -Infinity;
+    for (let i = lo; i <= hi; i++) { mn = Math.min(mn, mp[i]); mx = Math.max(mx, mp[i]); if (!isNaN(ma[i])) { mn = Math.min(mn, ma[i] * (useBand ? .85 : 1)); mx = Math.max(mx, ma[i] * (useBand ? 1.15 : 1)); } }
+    const a = pp.f(mn), b = pp.f(mx), pad = (b - a) * .07 || .05;
+    pp.lo = BB.log ? a - pad : Math.max(0, a - pad); pp.hi = b + pad;
+  }
+  const p2 = panels[1];
+  if (p2) {
+    let mn = 0, mx = 0;
+    if (view === 'dev') {
+      for (let i = lo; i <= hi; i++) if (!isNaN(dev[i])) { mn = Math.min(mn, dev[i]); mx = Math.max(mx, dev[i]); }
+      mn = Math.min(mn, -.04); mx = Math.max(mx, .04);
+    } else {
+      for (const ph of phases) { if (ph.e < lo || ph.base > hi) continue; for (let i = ph.base; i <= ph.e; i++) { const c = mp[i] / mp[ph.base] - 1; mn = Math.min(mn, c); mx = Math.max(mx, c); } }
+      mn = Math.min(mn, -.1); mx = Math.max(mx, .1);
+    }
+    const pad = (mx - mn) * (view === 'ret' ? .14 : .08); p2.lo = mn - pad; p2.hi = mx + pad;
+    p2.f = x => x;
+  }
+  panels.forEach(pn => { pn.y = v => pn.t + (pn.hi - pn.f(v)) / (pn.hi - pn.lo) * (pn.b - pn.t); });
+  const grid = col('--grid'), muted = col('--muted'), fg = col('--fg'), panelBg = col('--panel'), pos = col('--pos'), neg = col('--neg');
+  const xt = xTicks(w.v0, w.v1), sel = BB.sel >= 0 ? phases[BB.sel] : null;
+  // Raster, Achsen, Auswahl
+  ctx.font = FONT; ctx.lineWidth = 1;
+  panels.forEach(pn => {
+    const ticks = pn.id === 'price' && BB.log ? yTicks(Math.exp(pn.lo), Math.exp(pn.hi)) : linTicks(pn.lo, pn.hi);
+    ticks.forEach(v => {
+      const y = Math.round(pn.y(v)) + .5; if (y < pn.t || y > pn.b) return;
+      ctx.strokeStyle = grid; ctx.beginPath(); ctx.moveTo(pl, y); ctx.lineTo(pr, y); ctx.stroke();
+      ctx.fillStyle = muted; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+      ctx.fillText(pn.id === 'price' ? nf0.format(v) : nf0.format(Math.round(v * 1000) / 10) + ' %', pr + 6, y);
+    });
+    xt.forEach(k => { const x = Math.round(X2(k.t)) + .5; if (x < pl || x > pr) return; ctx.strokeStyle = k.major ? col('--border') : grid; ctx.beginPath(); ctx.moveTo(x, pn.t); ctx.lineTo(x, pn.b); ctx.stroke(); });
+    if (sel) {
+      const xa = Math.max(pl, X2(mt[sel.base])), xb = Math.min(pr, X2(mt[sel.e]));
+      if (xb > xa) { ctx.globalAlpha = .13; ctx.fillStyle = col2(sel.state); ctx.fillRect(xa, pn.t, xb - xa, pn.b - pn.t); ctx.globalAlpha = 1; }
+    }
+    ctx.strokeStyle = col('--border'); ctx.strokeRect(pl + .5, pn.t + .5, pr - pl - 1, pn.b - pn.t - 1);
+  });
+  ctx.fillStyle = muted; ctx.textAlign = 'center'; ctx.textBaseline = 'top';
+  xt.forEach(k => { const x = X2(k.t); if (x > pl + 14 && x < pr - 14) ctx.fillText(k.label, x, axisY + 7); });
+
+  // Preispanel
+  ctx.save(); ctx.beginPath(); ctx.rect(pl, pp.t, pr - pl, pp.b - pp.t); ctx.clip();
+  if (useBand) {
+    const i0 = Math.max(lo, BB_N - 1);
+    if (hi > i0) {
+      ctx.globalAlpha = .08; ctx.fillStyle = fg; ctx.beginPath();
+      for (let i = i0; i <= hi; i++) { const x = X2(mt[i]), y = pp.y(ma[i] * 1.15); i === i0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y); }
+      for (let i = hi; i >= i0; i--) ctx.lineTo(X2(mt[i]), pp.y(ma[i] * .85));
+      ctx.closePath(); ctx.fill(); ctx.globalAlpha = .5; ctx.strokeStyle = fg; ctx.lineWidth = 1; ctx.setLineDash([4, 4]);
+      [1.15, .85].forEach(f => { ctx.beginPath(); for (let i = i0; i <= hi; i++) { const x = X2(mt[i]), y = pp.y(ma[i] * f); i === i0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y); } ctx.stroke(); });
+      ctx.setLineDash([]); ctx.globalAlpha = 1;
+    }
+  }
+  { const i0 = Math.max(lo, BB_N - 1);
+    if (hi > i0) { ctx.strokeStyle = fg; ctx.lineWidth = view === 'ret' ? 1.2 : 1.6; ctx.beginPath(); for (let i = i0; i <= hi; i++) { const x = X2(mt[i]), y = pp.y(ma[i]); i === i0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y); } ctx.stroke(); } }
+  ctx.lineWidth = 1.8; ctx.lineJoin = 'round';
+  const colorOf = i => (view === 'ret' || st[i] === 0 ? muted : col2(st[i]));
+  for (let i = lo + 1; i <= hi;) {
+    const c = colorOf(i); ctx.strokeStyle = c; ctx.beginPath(); ctx.moveTo(X2(mt[i - 1]), pp.y(mp[i - 1]));
+    let j = i; while (j <= hi && colorOf(j) === c) { ctx.lineTo(X2(mt[j]), pp.y(mp[j])); j++; } ctx.stroke(); i = j;
+  }
+  if (view !== 'ret') phases.forEach(ph => { if (ph.s < lo || ph.s > hi) return; ctx.fillStyle = fg; ctx.strokeStyle = panelBg; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(X2(mt[ph.s]), pp.y(mp[ph.s]), 3.4, 0, 7); ctx.fill(); ctx.stroke(); });
+  if (d.prov && hi === n - 1) { ctx.fillStyle = panelBg; ctx.strokeStyle = fg; ctx.lineWidth = 1.8; ctx.beginPath(); ctx.arc(X2(mt[n - 1]), pp.y(mp[n - 1]), 4.5, 0, 7); ctx.fill(); ctx.stroke(); }
+  ctx.restore();
+
+  // Abweichung
+  if (view === 'dev') {
+    ctx.save(); ctx.beginPath(); ctx.rect(pl, p2.t, pr - pl, p2.b - p2.t); ctx.clip();
+    const thr = BB.thr / 100, yz = p2.y(0), i0 = Math.max(lo, BB_N - 1);
+    if (thr > p2.lo) { const yt = p2.y(thr); ctx.globalAlpha = .12; ctx.fillStyle = muted; ctx.fillRect(pl, yt, pr - pl, p2.b - yt); ctx.globalAlpha = 1; halo(('unter ' + nf0.format(BB.thr) + ' %').replace('-', '\u2212'), pl + 6, Math.min(p2.b - 9, yt + 11), muted, 'left', 'middle'); }
+    if (hi > i0) {
+      ctx.beginPath(); ctx.moveTo(X2(mt[i0]), yz); for (let i = i0; i <= hi; i++) ctx.lineTo(X2(mt[i]), p2.y(dev[i])); ctx.lineTo(X2(mt[hi]), yz); ctx.closePath();
+      ctx.save(); ctx.beginPath(); ctx.rect(pl, p2.t, pr - pl, yz - p2.t); ctx.clip(); ctx.beginPath(); ctx.moveTo(X2(mt[i0]), yz); for (let i = i0; i <= hi; i++) ctx.lineTo(X2(mt[i]), p2.y(dev[i])); ctx.lineTo(X2(mt[hi]), yz); ctx.closePath(); ctx.globalAlpha = .28; ctx.fillStyle = pos; ctx.fill(); ctx.restore();
+      ctx.save(); ctx.beginPath(); ctx.rect(pl, yz, pr - pl, p2.b - yz); ctx.clip(); ctx.beginPath(); ctx.moveTo(X2(mt[i0]), yz); for (let i = i0; i <= hi; i++) ctx.lineTo(X2(mt[i]), p2.y(dev[i])); ctx.lineTo(X2(mt[hi]), yz); ctx.closePath(); ctx.globalAlpha = .28; ctx.fillStyle = neg; ctx.fill(); ctx.restore();
+      ctx.lineWidth = 1.5;
+      for (let i = i0 + 1; i <= hi;) {
+        const c = col2(st[i]); ctx.strokeStyle = c; ctx.beginPath(); ctx.moveTo(X2(mt[i - 1]), p2.y(dev[i - 1]));
+        let j = i; while (j <= hi && col2(st[j]) === c) { ctx.lineTo(X2(mt[j]), p2.y(dev[j])); j++; } ctx.stroke(); i = j;
+      }
+    }
+    ctx.strokeStyle = fg; ctx.lineWidth = 1; ctx.globalAlpha = .7; ctx.beginPath(); ctx.moveTo(pl, Math.round(yz) + .5); ctx.lineTo(pr, Math.round(yz) + .5); ctx.stroke();
+    ctx.setLineDash([5, 4]); ctx.strokeStyle = muted; [.03, -.03].forEach(v => { const y = Math.round(p2.y(v)) + .5; ctx.beginPath(); ctx.moveTo(pl, y); ctx.lineTo(pr, y); ctx.stroke(); });
+    ctx.setLineDash([]); ctx.globalAlpha = 1;
+    halo('+3 %', pr - 6, p2.y(.03) - 9, muted, 'right', 'middle'); halo('\u22123 %', pr - 6, p2.y(-.03) + 9, muted, 'right', 'middle');
+    ctx.restore();
+  }
+
+  // Phasenrenditen
+  if (view === 'ret') {
+    ctx.save(); ctx.beginPath(); ctx.rect(pl, p2.t, pr - pl, p2.b - p2.t); ctx.clip();
+    const yz = p2.y(0); ctx.strokeStyle = fg; ctx.globalAlpha = .6; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(pl, Math.round(yz) + .5); ctx.lineTo(pr, Math.round(yz) + .5); ctx.stroke(); ctx.globalAlpha = 1;
+    let rUp = -1e9, rDn = -1e9; const labels = [];
+    phases.forEach(ph => {
+      if (ph.e < lo || ph.base > hi) return;
+      const c = col2(ph.state), isSel = ph.k === BB.sel; ctx.beginPath();
+      for (let i = ph.base; i <= ph.e; i++) { const x = X2(mt[i]), y = p2.y(mp[i] / mp[ph.base] - 1); i === ph.base ? ctx.moveTo(x, y) : ctx.lineTo(x, y); }
+      ctx.strokeStyle = c; ctx.lineWidth = isSel ? 3 : 1.8; ctx.stroke();
+      ctx.lineTo(X2(mt[ph.e]), yz); ctx.lineTo(X2(mt[ph.base]), yz); ctx.closePath(); ctx.globalAlpha = isSel ? .3 : .14; ctx.fillStyle = c; ctx.fill(); ctx.globalAlpha = 1;
+      labels.push(ph);
+    });
+    labels.forEach(ph => {
+      const xe = X2(mt[ph.e]), wd = xe - X2(mt[ph.base]); if (wd < 22 && ph.k !== BB.sel) return;
+      const c = col2(ph.state), ye = p2.y(ph.ret), txt = fmtP0(ph.ret) + (wd >= 96 ? ' \u00b7 ' + ph.months + ' Mon.' : '');
+      ctx.font = FONT; const tw = ctx.measureText(txt).width, x = Math.min(Math.max(xe, pl + tw / 2 + 2), pr - tw / 2 - 2);
+      if (ph.state > 0) { if (x - tw / 2 < rUp + 6 && ph.k !== BB.sel) return; rUp = x + tw / 2; halo(txt, x, Math.max(p2.t + 9, ye - 10), c, 'center', 'middle'); }
+      else { if (x - tw / 2 < rDn + 6 && ph.k !== BB.sel) return; rDn = x + tw / 2; halo(txt, x, Math.min(p2.b - 9, ye + 11), c, 'center', 'middle'); }
+    });
+    ctx.restore();
+  }
+
+  // Ereignisse
+  if (BB.events) {
+    const lastR = [-1e9, -1e9];
+    EVENTS.forEach(ev => {
+      if (ev[0] < w.v0 || ev[0] > w.v1) return; const x = X2(ev[0]);
+      panels.forEach(pn => { ctx.save(); ctx.beginPath(); ctx.rect(pl, pn.t, pr - pl, pn.b - pn.t); ctx.clip(); ctx.strokeStyle = muted; ctx.globalAlpha = .7; ctx.lineWidth = 1; ctx.setLineDash([2, 3]); ctx.beginPath(); ctx.moveTo(Math.round(x) + .5, pn.t); ctx.lineTo(Math.round(x) + .5, pn.b); ctx.stroke(); ctx.restore(); });
+      ctx.save(); ctx.beginPath(); ctx.rect(pl, pp.t, pr - pl, pp.b - pp.t); ctx.clip();
+      ctx.font = FONT; const tw = ctx.measureText(ev[1]).width, right = x + 5 + tw > pr, x0 = right ? x - 5 - tw : x + 5;
+      const row = lastR[0] < x0 - 6 ? 0 : lastR[1] < x0 - 6 ? 1 : -1;
+      if (row >= 0) { lastR[row] = x0 + tw; halo(ev[1], x0, pp.t + 11 + row * 16, muted, 'left', 'middle'); }
+      ctx.restore();
+    });
+  }
+
+  // Phasenleiste
+  if (strip) {
+    ctx.save(); ctx.beginPath(); ctx.rect(pl, strip.t, pr - pl, strip.b - strip.t); ctx.clip(); let lastR = -1e9;
+    phases.forEach(ph => {
+      if (ph.e < lo || ph.base > hi) return;
+      const x0 = X2(mt[ph.base]), x1 = X2(mt[ph.e]), wd = x1 - x0, y0 = strip.t + 2 + (ph.k % 2) * 22, c = col2(ph.state);
+      ctx.fillStyle = c; ctx.globalAlpha = ph.k === BB.sel ? 1 : .8; rrect(x0 + .5, y0, Math.max(1, wd - 1), 6, 2); ctx.fill(); ctx.globalAlpha = 1;
+      if (wd >= 16) halo(wd >= 48 ? ph.months + ' Mon.' : String(ph.months), (x0 + x1) / 2, y0 + 15, c, 'center', 'middle');
+    });
+    phases.forEach(ph => {
+      if (ph.state > 0 || ph.ret > -.10 || ph.e < lo || ph.base > hi) return;
+      const x = X2(mt[ph.s]), txt = fmtMon(mt[ph.s]); ctx.font = FONT; const tw = ctx.measureText(txt).width;
+      if (x - tw / 2 < Math.max(lastR + 6, pl) || x + tw / 2 > pr) return; lastR = x + tw / 2;
+      ctx.fillStyle = muted; ctx.beginPath(); ctx.moveTo(x, strip.t + 46); ctx.lineTo(x - 3, strip.t + 51); ctx.lineTo(x + 3, strip.t + 51); ctx.fill();
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(txt, x, strip.t + 58);
+    });
+    ctx.restore();
+  }
+
+  // Fadenkreuz und Tooltip
+  BB.L = { pl, pr, top, axisY, tX2 };
+  const hv = BB.hover;
+  if (hv && hv.x >= pl && hv.x <= pr && hv.y >= top && hv.y <= axisY) {
+    const i = bbNearest(tX2(hv.x)), x = X2(mt[i]);
+    if (x >= pl && x <= pr) {
+      ctx.save(); ctx.strokeStyle = muted; ctx.lineWidth = 1; ctx.setLineDash([3, 3]);
+      panels.forEach(pn => { ctx.beginPath(); ctx.moveTo(Math.round(x) + .5, pn.t); ctx.lineTo(Math.round(x) + .5, pn.b); ctx.stroke(); }); ctx.setLineDash([]);
+      const dot = (y, c) => { ctx.fillStyle = panelBg; ctx.strokeStyle = c; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(x, y, 4.5, 0, 7); ctx.fill(); ctx.stroke(); };
+      dot(pp.y(mp[i]), view === 'ret' || st[i] === 0 ? fg : col2(st[i]));
+      if (view === 'dev' && !isNaN(dev[i])) dot(p2.y(dev[i]), col2(st[i]));
+      ctx.restore();
+      const k = d.phIdx[i], ph = k >= 0 ? phases[k] : null, lines = [[fmtMon(mt[i]) + (d.prov && i === n - 1 ? ' (laufend)' : ''), muted], ['Schluss  ' + nf2.format(mp[i]), fg]];
+      if (!isNaN(ma[i])) { lines.push(['18-Monats-Schnitt  ' + nf2.format(ma[i]), fg]); lines.push(['Abstand  ' + fmtP(dev[i]), fg]); }
+      if (ph) { lines.push([(ph.state > 0 ? 'Bull' : 'Bear') + ' seit ' + fmtMon(mt[ph.s]), col2(ph.state)]); lines.push(['bisher ' + (i - ph.s + 1) + ' Monate, ' + fmtP0(mp[i] / mp[ph.base] - 1), col2(ph.state)]); }
+      bbTip(lines, hv.x, hv.y);
+    }
+  }
+  bbUpdateStats();
+  const sv = iso(Math.max(w.v0, mt[0])); if (document.activeElement !== $('bbStart') && $('bbStart').value !== sv) $('bbStart').value = sv;
+}
+
+/* ----- Eingabe ----- */
+const bptrs = new Map(); let bpinch = 0;
+const blocal = e => { const r = cvb.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
+function bbZoomAt(x, f){
+  if (!BB.ok || !BB.L) return;
+  const w = bbWin(), L = BB.L, ta = L.tX2(x), span = Math.min(Math.max((w.v1 - w.v0) * f, MIN_SPAN), (BB.d.mt[BB.d.mt.length - 1] - BB.d.mt[0]) * 1.15);
+  w.v0 = ta - (x - L.pl) / (L.pr - L.pl) * span; w.v1 = w.v0 + span; BB.touched = true; bbSchedule();
+}
+cvb.addEventListener('pointerdown', e => {
+  if (!BB.ok) return; const { x, y } = blocal(e); bptrs.set(e.pointerId, { x, y }); try { cvb.setPointerCapture(e.pointerId); } catch (_) {}
+  if (bptrs.size === 2) { const [a, b] = [...bptrs.values()]; bpinch = Math.hypot(a.x - b.x, a.y - b.y); BB.drag = null; return; }
+  const w = bbWin(); BB.drag = { sx: x, sy: y, v0: w.v0, v1: w.v1, moved: false };
+});
+cvb.addEventListener('pointermove', e => {
+  if (!BB.ok || !BB.L) return; const { x, y } = blocal(e); if (bptrs.has(e.pointerId)) bptrs.set(e.pointerId, { x, y });
+  if (bptrs.size === 2) { const [a, b] = [...bptrs.values()], dd = Math.hypot(a.x - b.x, a.y - b.y); if (bpinch && dd > 0) bbZoomAt((a.x + b.x) / 2, bpinch / dd); bpinch = dd; return; }
+  const dr = BB.drag, L = BB.L;
+  if (dr) {
+    if (!dr.moved && Math.hypot(x - dr.sx, y - dr.sy) > 4) { dr.moved = true; cvb.classList.add('drag'); }
+    if (dr.moved) { const w = bbWin(), dt = -(x - dr.sx) / (L.pr - L.pl) * (dr.v1 - dr.v0); w.v0 = dr.v0 + dt; w.v1 = dr.v1 + dt; BB.touched = true; }
+  }
+  BB.hover = { x, y }; bbSchedule();
+});
+function bbEnd(e){
+  if (!BB.ok || !BB.L) return; const { x, y } = blocal(e); bptrs.delete(e.pointerId); if (bptrs.size < 2) bpinch = 0;
+  const dr = BB.drag; BB.drag = null; cvb.classList.remove('drag');
+  if (dr && !dr.moved && e.type === 'pointerup') {
+    const L = BB.L;
+    if (x >= L.pl && x <= L.pr && y >= L.top && y <= L.axisY) { const k = BB.d.phIdx[bbNearest(L.tX2(x))]; bbSelect(k >= 0 && k !== BB.sel ? k : -1, false); }
+    if (e.pointerType !== 'mouse') BB.hover = { x, y };
+  }
+  bbSchedule();
+}
+cvb.addEventListener('pointerup', bbEnd);
+cvb.addEventListener('pointercancel', bbEnd);
+cvb.addEventListener('pointerleave', e => { if (e.pointerType === 'mouse' && !BB.drag) { BB.hover = null; bbSchedule(); } });
+cvb.addEventListener('wheel', e => { e.preventDefault(); bbZoomAt(blocal(e).x, Math.exp(e.deltaY * (e.ctrlKey ? .01 : .0015))); }, { passive: false });
+window.addEventListener('keydown', e => {
+  if (MODE !== 'bb' || e.key !== 'Escape') return; const tg = e.target.tagName; if (tg === 'INPUT' || tg === 'TEXTAREA' || tg === 'SELECT') return; bbSelect(-1, false);
+});
+
 /* ---------- Oberfläche ---------- */
 function buildUi(){
+  buildModeUi(); buildBbUi();
   const ib = $('indices');
   Object.entries(INDICES).forEach(([id, c]) => {
     const b = document.createElement('button'); b.type = 'button'; b.className = 'tool'; b.dataset.ix = id; b.textContent = c.name;
@@ -724,6 +1264,7 @@ function updateStats(){
 }
 function resize(){
   const box = $('chartBox'); W = box.clientWidth; H = box.clientHeight; dpr = window.devicePixelRatio || 1;
+  if (!W || !H) return;
   cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
   pl = 8; pr = W - (W < 520 ? 54 : 64); pt = 10; pb = H - 28; schedule();
 }
@@ -744,12 +1285,15 @@ function readFile(f){ const r = new FileReader(); r.onload = () => importText(St
 $('file').addEventListener('change', e => { if (e.target.files[0]) readFile(e.target.files[0]); e.target.value = ''; });
 ['dragover', 'drop'].forEach(ev => window.addEventListener(ev, e => { e.preventDefault(); if (ev === 'drop' && e.dataTransfer.files[0]) { $('dataBox').open = true; readFile(e.dataTransfer.files[0]); } }));
 new ResizeObserver(resize).observe($('chartBox'));
-matchMedia('(prefers-color-scheme: dark)').addEventListener('change', schedule);
-new MutationObserver(schedule).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+new ResizeObserver(bbResize).observe($('bbBox'));
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { schedule(); bbSchedule(); });
+new MutationObserver(() => { schedule(); bbSchedule(); }).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
 
 buildUi(); restoreOpts();
 { const a = store.get('ix.active'); if (typeof a === 'string' && INDICES[a]) IX = a; }
+bbRestore();
 Object.keys(INDICES).forEach(initLocal);
+setMode(store.get('ix.mode') === 'bb' ? 'bb' : 'main');
 updateButtons(); updateHint(); resize();
 Object.keys(INDICES).forEach(fetchRepo);
 })();
